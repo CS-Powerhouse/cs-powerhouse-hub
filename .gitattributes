@@ -1,0 +1,2 @@
+# Git runs these with sh; a CRLF checkout would end every line in a carriage return and break them.
+.githooks/* text eol=lf

@@ -1,0 +1,35 @@
+{
+ "_description": "The most each file may carry; lowered by --tighten, never raised to let a change pass. See scripts/quality/code_quality_ratchet.py.",
+ "size_limit": 600,
+ "lint": {
+  "hub/process/health.py": {
+   "S310": 1
+  },
+  "hub/process/launcher.py": {
+   "S603": 1
+  },
+  "hub/process/ownership.py": {
+   "S105": 1
+  },
+  "hub/process/sockets.py": {
+   "S104": 1,
+   "S603": 1
+  },
+  "hub/process/stopper.py": {
+   "S603": 1,
+   "S607": 1
+  },
+  "hub/scan/issues.py": {
+   "S603": 2,
+   "S607": 2
+  },
+  "tests/test_gitinfo.py": {
+   "S603": 3,
+   "S607": 3
+  },
+  "tests/test_trampoline.py": {
+   "S603": 1
+  }
+ },
+ "oversized_files": {}
+}

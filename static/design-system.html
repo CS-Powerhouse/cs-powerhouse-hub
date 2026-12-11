@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Design system · CS Powerhouse Hub</title>
+  <meta name="description" content="Every token and component of CS Powerhouse Hub's page, drawn from the live stylesheet.">
+  <link rel="stylesheet" href="/static/app.css">
+  <script type="module" src="/static/design-system.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <h1 class="wordmark">CS Powerhouse <span class="brand">Hub</span> design system</h1>
+    <p class="lede">Every token and component the page uses, read from the stylesheet as it is now.</p>
+    <p class="standalone">The values below are not typed here: each is read from <code>app.css</code> when the page draws, so this page cannot drift from it. <a href="/">Back to the hub</a>.</p>
+    <div class="toolbar" role="group" aria-label="Theme">
+      <button type="button" data-theme-choice="">Follow the system</button>
+      <button type="button" data-theme-choice="light">Light</button>
+      <button type="button" data-theme-choice="dark">Dark</button>
+      <span id="theme-now" class="muted"></span>
+    </div>
+  </header>
+
+  <main class="panel">
+    <section aria-labelledby="colors-title">
+      <h2 id="colors-title">Color</h2>
+      <p class="hint">Status colors always travel with a word; color alone never carries a state.</p>
+      <div id="colors" class="swatches"></div>
+    </section>
+
+    <section aria-labelledby="space-title">
+      <h2 id="space-title">Space and size</h2>
+      <p class="hint">No spacing value outside this scale. Containers are square; only controls round.</p>
+      <div id="space" class="rows"></div>
+    </section>
+
+    <section aria-labelledby="type-title">
+      <h2 id="type-title">Type</h2>
+      <p class="hint">System fonts only; nothing is loaded from outside this machine.</p>
+      <div id="type" class="rows"></div>
+    </section>
+
+    <section aria-labelledby="components-title">
+      <h2 id="components-title">Components</h2>
+
+      <h3>Summary band</h3>
+      <p class="answer">2 things need attention across 3 repositories.</p>
+      <ul class="summary" aria-label="Sample summary">
+        <li><a href="#components-title"><strong class="count">1</strong> of 2 services running</a></li>
+        <li><a href="#components-title"><strong class="count">3</strong> repositories</a> <span class="muted">1 uncommitted, 0 behind</span></li>
+        <li class="status status-failure"><a href="#components-title"><strong class="count">2</strong> need attention</a></li>
+      </ul>
+
+      <h3>Tabs</h3>
+      <div class="tabs" role="tablist" aria-label="Sample tabs">
+        <button type="button" role="tab" aria-selected="true">Chosen</button>
+        <button type="button" role="tab" aria-selected="false">Another</button>
+      </div>
+
+      <h3>Buttons and a field</h3>
+      <div class="toolbar">
+        <button type="button">Scan again</button>
+        <label for="sample-field">Folder</label>
+        <input id="sample-field" type="text" placeholder="C:\code" autocomplete="off">
+      </div>
+
+      <h3>Rows and status words</h3>
+      <div class="rows">
+        <div class="row"><strong class="name">web</strong><span class="status status-running">Running</span></div>
+        <div class="row"><strong class="name">api</strong><span class="status status-stopped">Stopped</span></div>
+        <div class="row"><strong class="name">worker</strong><span class="status status-crashed">Stopped on its own</span></div>
+        <div class="row"><strong class="name">npm x</strong><span class="status status-notice">Notice: npm keeps a copy each</span></div>
+        <div class="row"><strong class="name">unit</strong><span class="status status-passed">Passing: 0 of 12 failed</span></div>
+      </div>
+
+      <h3>Notices and empty states</h3>
+      <p class="notice notice-sample">Folder added and scanned.</p>
+      <p class="notice notice-sample is-error">That folder does not exist.</p>
+      <p class="empty">Nothing scanned yet. <a href="#components-title">Add the folder your repositories live in</a>.</p>
+      <p class="hint">A hint under a heading, with <code>code</code> in it.</p>
+      <pre class="log" tabindex="0">Serving HTTP on 127.0.0.1 port 8100 ...</pre>
+    </section>
+  </main>
+</body>
+</html>

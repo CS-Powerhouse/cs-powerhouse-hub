@@ -1,0 +1,39 @@
+# Project metadata and tool configuration. Not yet packaged: there is no build backend
+# or installer (docs/active/public-edition.md, phase 3).
+
+[project]
+name = "cs-powerhouse-hub"
+version = "0.1.0"
+description = "Start and stop the dev services on one Windows machine, and see every git repository's state, in one page."
+requires-python = ">=3.12"
+license = "MIT"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+extend-exclude = ["venv", ".venv", "static"]
+
+[tool.ruff.lint]
+# The code standard's banned list, as far as a linter can see it. The tree does not pass all of
+# it yet: scripts/quality/code_quality_ratchet.py holds every file to no worse than
+# scripts/quality/code_quality_baseline.json, per file and per rule, and the baseline only goes down.
+select = [
+    "E", "F", "W",         # pycodestyle, Pyflakes: unused imports, undefined names, dead variables
+    "B",                   # bugbear: likely bugs
+    "S",                   # bandit: injection, unsafe markup, hard-coded secrets
+    "BLE",                 # a blind `except Exception` that hides a failure
+    "ERA",                 # commented-out code
+    "C901",                # complexity
+    "PLR0912", "PLR0915",  # too many branches / statements in one function
+    "ANN001", "ANN201",    # untyped public surfaces
+]
+ignore = [
+    "E501",  # line length is the reviewer's call; 120 is the target, not a gate
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.per-file-ignores]
+# Tests may relax the assert, fixture-secret and typing rules, nothing else.
+"tests/**" = ["S101", "S105", "S106", "ANN001", "ANN201", "E402"]

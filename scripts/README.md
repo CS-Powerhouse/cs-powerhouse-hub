@@ -1,0 +1,17 @@
+# scripts
+
+| Script | What it does |
+|---|---|
+| `quality/code_quality_ratchet.py` | Holds every file to no worse than `quality/code_quality_baseline.json`; `--tighten` when debt is paid down. Run by the pre-commit hook. |
+| `release/readiness.py` | The launch check: PASSED, FAILED or UNTESTED per gate. Never ships. |
+| `release/scrub.py` | The scrub gate and the blunt scan it runs. Never ships. |
+| `quality/offline_guard/sitecustomize.py` | Refuses any Python connection that leaves this machine; the pre-commit hook puts it on `PYTHONPATH` and points git and gh at a dead proxy, so the tests run offline for certain and a test that needs the network fails the same way every time. |
+| `install/bootstrap.ps1` | What the double-click installer runs first: checks Python 3.12 and git, offers winget (asking first), falls back to the download page, then runs `install.py`. Ships. |
+| `install/install.py` | The installer: private environment, program, launcher, Start menu shortcut, first start. Run again, it upgrades in place and keeps the data folder. Ships. |
+| `install/shortcut.py`, `install/first_start.py` | The Start menu shortcut, and starting the app and proving it answered. Ship. |
+| `release/licenses.py` | The license check: walks the installed tree from `requirements.txt` and fails on GPL, AGPL, an unknown or a missing license. Never ships. |
+| `release/new_customer.py` | The new-customer scenario, one command and no person (`--online` for the real double-click path): builds the package, installs it in a throwaway Windows profile, completes the in-app setup walkthrough in a headless browser with two of a customer's own repositories, reads the dashboard, restarts, upgrades and uninstalls. The guided test's automatic steps are its stages. Files beside it: `new_customer_world.py` (the throwaway profile and repositories), `new_customer_app.py` (the installed app), `new_customer_walk.py` (the browser walk). Needs Playwright and the shared e2e-kit installed. Never ships. |
+| `release/linux_check.py` | The Linux check: builds the package, installs it as a stranger would into a clean Linux container with podman (slim Python image plus git, only the package mounted), makes throwaway repositories (one with a remote, one with none, one not a repository, paths with spaces), starts the server headless, adds the folders, scans, reads the dashboard and API, stops, uninstalls, and prints PASSED, FAILED or UNTESTED (no podman). Windows-only parts (the installer, running a declared service) are printed as SKIPPED with their reason. Needs the network and a few minutes, so it is a release check run by hand, not part of the commit gate or `readiness.py`. `linux_check_inside.py` is the walk that runs in the container. Never ships. |
+| `release/guided_e2e.py` | The guided test's automatic steps in one command, no person: serves the real guided page, opens it in headless Chromium and presses its own buttons in order, in combined and `--separate` modes, against a throwaway record that can never stand in for the person's own sitting. About 40 s; `--quick` (about 15 s) leaves out the steps that walk the setup. Never ships. |
+| `release/package.py` | Builds the package zip, then installs it into an empty folder, scrubs what was installed and starts it. Never ships. |
+| `release/guided_page.py` | The guided prelaunch test page (`python scripts\release\guided_page.py`); its steps, record, session and checks are the `guided_*.py` files beside it. Never ships. |

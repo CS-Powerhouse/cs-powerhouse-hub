@@ -1,0 +1,215 @@
+/* CS Powerhouse Hub: every value is a token defined once here (docs/DESIGN_SYSTEM.md). */
+
+:root {
+  color-scheme: light;
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-raised: #eef0f4;
+  --border: #8a929f;
+  --text: #151922;
+  --text-muted: #5f6672;
+  --accent: #2a63d6;
+  --accent-soft: #e5edfd;
+  --ok: #177043;
+  --warn: #946000;
+  --danger: #b3261e;
+  --info: #1c6391;
+  --info-soft: #e4f0f8;
+  --row-stripe: color-mix(in srgb, var(--text) 3%, transparent);
+  --row-hover: color-mix(in srgb, var(--text) 5%, transparent);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --target-min: 24px;
+  --radius-control: 4px;
+  --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5rem;
+  --transition: 150ms;
+  --content-max: 1100px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #14161a;
+    --surface: #1c1f25;
+    --surface-raised: #262a32;
+    --border: #656d7b;
+    --text: #e7eaf0;
+    --text-muted: #98a1b0;
+    --accent: #6b98ff;
+    --accent-soft: #22304d;
+    --ok: #4ac07f;
+    --warn: #e0a33a;
+    --danger: #f2766c;
+    --info: #6fb1e6;
+    --info-soft: #1a2e3d;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #14161a;
+  --surface: #1c1f25;
+  --surface-raised: #262a32;
+  --border: #656d7b;
+  --text: #e7eaf0;
+  --text-muted: #98a1b0;
+  --accent: #6b98ff;
+  --accent-soft: #22304d;
+  --ok: #4ac07f;
+  --warn: #e0a33a;
+  --danger: #f2766c;
+  --info: #6fb1e6;
+  --info-soft: #1a2e3d;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --transition: 0ms; }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0 auto;
+  max-width: var(--content-max);
+  padding: var(--space-4);
+  background: var(--bg);
+  color: var(--text);
+  font: var(--text-md)/1.5 var(--font);
+}
+
+.masthead { margin-bottom: var(--space-4); }
+.wordmark { margin: 0; font-size: var(--text-xl); }
+.brand { color: var(--accent); }
+.version { color: var(--text-muted); font-size: var(--text-md); font-weight: normal; }
+.lede { margin: var(--space-1) 0 0; font-size: var(--text-lg); }
+.standalone, .hint, .muted, .empty { color: var(--text-muted); }
+.standalone, .hint { margin: var(--space-1) 0 var(--space-2); font-size: var(--text-sm); }
+/* A folder path has no spaces to break at; without this it pushes a 375px page sideways. */
+.hint, .empty, .row { overflow-wrap: anywhere; }
+
+/* The one-line answer, then the counts behind it; each count links to the tab with its rows. */
+.answer { margin: var(--space-3) 0 var(--space-1); font-weight: 600; }
+.summary { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); margin: 0; padding: 0; list-style: none; }
+.summary a { display: inline-block; min-height: var(--target-min); }
+.summary .count { font-size: var(--text-lg); }
+.summary .status a { color: inherit; }
+
+/* Tabs: one question each. The panel is the only box; nothing inside it draws its own. */
+.tabs { display: flex; flex-wrap: wrap; gap: var(--space-1); border-bottom: 1px solid var(--border); }
+.tabs [role="tab"] {
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-muted);
+}
+.tabs [role="tab"]:hover { background: var(--row-hover); color: var(--text); }
+.tabs [role="tab"][aria-selected="true"] { border-bottom-color: var(--accent); color: var(--text); font-weight: 600; }
+.panel { background: var(--surface); padding: var(--space-3) var(--space-4); }
+.panel > section + section { margin-top: var(--space-6); }
+/* At phone width all four tabs stay on one line. */
+@media (max-width: 30rem) {
+  .tabs [role="tab"] { padding: var(--space-2); font-size: var(--text-sm); }
+  .panel { padding: var(--space-3) var(--space-2); }
+}
+h2 { margin: 0 0 var(--space-1); font-size: var(--text-lg); }
+
+.rows { display: flex; flex-direction: column; }
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2);
+}
+.row:nth-child(even) { background: var(--row-stripe); }
+.row:hover { background: var(--row-hover); }
+.row .name { flex: 1 1 14rem; overflow-wrap: anywhere; }
+.actions { display: flex; gap: var(--space-2); }
+.empty { margin: var(--space-2) 0; }
+
+.status::before { content: "\25CF\00A0"; }
+.status-running { color: var(--ok); }
+.status-crashed, .status-occupied, .status-failure { color: var(--danger); }
+.status-passed { color: var(--ok); }
+.status-notice { color: var(--warn); }
+.status-stopped, .status-unknown { color: var(--text-muted); }
+
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-2) 0; }
+
+button {
+  min-height: var(--target-min);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition: background var(--transition);
+}
+button:hover { background: var(--accent-soft); }
+
+input[type="text"] {
+  flex: 1 1 16rem;
+  min-height: var(--target-min);
+  border: 0;
+  border-bottom: 1px solid var(--text-muted);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+input[type="text"]:hover { border-bottom-color: var(--text); }
+
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Sticky: an answer to a button low in a long panel must still be seen. */
+.notice {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 0 var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  background: var(--info-soft);
+  color: var(--text);
+}
+.notice.is-error { border-left: 4px solid var(--danger); }
+
+code, .log { font-family: var(--mono); font-size: var(--text-sm); }
+.log { max-height: 24rem; overflow: auto; margin: 0; padding: var(--space-2); background: var(--surface-raised); white-space: pre-wrap; }
+
+/* The design-system page (/design-system): swatches and bars drawn from the tokens above. */
+h3 { margin: var(--space-4) 0 var(--space-2); font-size: var(--text-md); }
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: var(--space-3); }
+.swatch-card { display: flex; flex-direction: column; gap: var(--space-1); }
+.swatch { display: block; height: calc(var(--space-6) * 2); border: 1px solid var(--border); }
+.space-bar { display: inline-block; height: var(--space-4); background: var(--accent); }
+.notice-sample { position: static; }
+
+/* The setup walkthrough (setup.js): one panel that stands in for the tabs until it is finished or put away. */
+nav.standalone a + a { margin-left: var(--space-4); }
+nav.standalone a { display: inline-block; min-height: var(--target-min); }
+.setup-steps { margin: var(--space-2) 0; padding: 0; list-style: none; }
+.setup-step { padding: var(--space-1) var(--space-2); }
+.setup-step:nth-child(even) { background: var(--row-stripe); }
+.setup-step-current { font-weight: 600; border-left: 4px solid var(--accent); }
+.setup-step-done .setup-step-number::after { content: "\2713\00A0"; color: var(--ok); }
+.setup-text { display: block; margin: var(--space-2) 0; max-width: 60rem; }
+.sample { margin: var(--space-2) 0; padding: var(--space-2); background: var(--surface-raised); font-family: var(--mono); font-size: var(--text-sm); overflow-x: auto; }
+.setup-declare { margin: var(--space-3) 0; padding: var(--space-2); background: var(--surface-raised); }
+.setup-declare input[type="text"] { flex: 0 1 12rem; }
+label { color: var(--text-muted); font-size: var(--text-sm); }
+/* A section the page hides with the hidden attribute stays hidden even where a rule gives it a display (the tabs, the summary). */
+[hidden] { display: none !important; }
+button:disabled { color: var(--text-muted); cursor: not-allowed; }
+button:disabled:hover { background: var(--surface-raised); }

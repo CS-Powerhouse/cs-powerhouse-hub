@@ -1,0 +1,46 @@
+# How CS Powerhouse Hub is built
+
+For anyone reading or changing the code. It is a small Python program (the standard library plus one
+dependency) that serves a page made of plain JavaScript modules; there is no build step.
+
+## The shape of it
+
+One request, end to end: the page asks `/api/state` every five seconds; `hub/http/routes.py` forwards
+it to `HubApp`; `HubApp` asks `StateBuilder` to assemble the document from the stored scan and one look
+at the machine's ports; the page paints it. Buttons go the other way, as `POST /api/...` calls that
+`HubApp` carries out and refuses with a reason a person can act on.
+
+| Package | Its one job |
+|---|---|
+| `hub/settings.py`, `hub/identity.py` | What one launch runs with (port, data folder, token), and what this edition is called. Read once, passed in. |
+| `hub/http/` | The HTTP surface: the launch's wiring (`server.py`), routes and static files (`routes.py`), the per-launch token (`token.py`). No operation's logic lives here. |
+| `hub/app.py`, `hub/state.py` | `HubApp` is every operation the page can ask for; `StateBuilder` is the one document the page renders. |
+| `hub/data/` | The documents kept in the data folder, each written whole so a crash leaves the previous copy. |
+| `hub/scan/` | Finding repositories and reading them: git state, hygiene, documents that drifted, GitHub issue counts, what changed between scans. |
+| `hub/services/` | Reading a repository's `.claude/launch.json`, writing its first one, and asking the GitHub CLI. |
+| `hub/process/` | Starting, stopping and recognising the services: job objects, sockets, process ownership, logs. |
+| `hub/checks/` | Checks across repositories: package pins, contested ports, test reports, when each answer was read. |
+| `static/` | The page: `dom.js` builds elements, `render.js` and `checks.js` turn state into rows, `app.js` wires them to the API. |
+
+## Rules the code keeps
+
+- **Nothing outside the machine's own state is assumed.** The program starts with an empty home
+  folder and nothing installed beyond Python, git and its one dependency; a test starts it that way.
+- **The edge is thin.** Files, processes, the clock and the network are touched in a few classes
+  (`GitCommand`, `SocketProbe`, `ProcessProbe`, `JsonDocument`) and passed in, so the logic in the
+  middle is tested with fakes.
+- **Failures say what happened.** A scan that could not read something reports it as unread, never as
+  "nothing found"; an operation that cannot be done raises `OperationRefused` with the reason.
+- **Text from a repository never runs.** The page sets text with `textContent` only, links only
+  `http` and `https` addresses, and is served with a policy that forbids inline script.
+
+## Running the checks
+
+```
+python -m unittest discover -s tests            # the Python tests, and the page's JavaScript tests under node
+python scripts/quality/code_quality_ratchet.py  # lint findings and file sizes may only go down
+git config core.hooksPath .githooks             # once per clone: runs both before every commit
+```
+
+The ratchet holds each file to its recorded count of linter findings (configured in `pyproject.toml`)
+and to 600 lines. When you pay some down, `--tighten` records it; the baseline never goes up.

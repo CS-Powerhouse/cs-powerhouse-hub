@@ -1,0 +1,6 @@
+# What the app needs installed to run: Python 3.12 or later, git on PATH, and this.
+# The GitHub issues view also uses the GitHub CLI (`gh`) when it is installed and signed in.
+#
+#   python -m pip install -r requirements.txt
+
+sturdykit @ git+https://github.com/CS-Powerhouse/sturdykit@v0.1.0#subdirectory=python   # quiet (windowless subprocesses), atomic_file, loopback
