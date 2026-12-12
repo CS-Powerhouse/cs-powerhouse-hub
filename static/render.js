@@ -53,28 +53,36 @@ function issueCell(counts) {
   return element('span', 'muted', 'issues not read yet');
 }
 
+// When no repository is on GitHub, every row would end in the same "not on GitHub"; the list says it once
+// at its top instead (DESIGN_SYSTEM.md, "Say a thing once"). Any repository on GitHub brings the column back.
 export function repoRows({ projects, issues, roots }) {
   if (!roots.length) return [nothingScanned()];
   if (!projects.length) return [empty('No repositories found in these folders. A repository is a folder with .git, at most two folders down.')];
-  return projects.map((project) => {
+  const counts = issues.projects || {};
+  const noneOnGitHub = projects.every((project) => !counts[project.id]);
+  const github = (project) => (noneOnGitHub ? [] : [issueCell(counts[project.id])]);
+  const rows = projects.map((project) => {
     if (project.scan_error) {
       return row(nameCell(project.name), element('span', 'status status-failure', project.scan_error));
     }
     const git = project.git || {};
-    if (git.unreadable) return unreadableRow(project, git, issues);
+    if (git.unreadable) return unreadableRow(project, git, github(project));
     const tree = git.dirty ? `${git.dirty} uncommitted` : 'clean';
     // "In step" is a claim about a remote; a repository with none has nothing to be in step with.
     const sync = git.ahead || git.behind ? `${git.ahead || 0} ahead, ${git.behind || 0} behind`
       : (git.remote ? 'in step' : 'no remote');
     return row(nameCell(project.name), element('span', null, git.branch || 'no branch'),
-      element('span', null, tree), element('span', null, sync), issueCell((issues.projects || {})[project.id]));
+      element('span', null, tree), element('span', null, sync), ...github(project));
   });
+  if (!noneOnGitHub) return rows;
+  const note = projects.length === 1 ? 'This repository is not on GitHub.' : `None of these ${projects.length} repositories is on GitHub.`;
+  return [element('p', 'hint', note), ...rows];
 }
 
 // Git refused the repository: say why, and claim nothing about a tree or remote that was never read.
-function unreadableRow(project, git, issues) {
+function unreadableRow(project, git, githubCells) {
   return row(nameCell(project.name), element('span', 'status status-failure', `${git.branch}: ${git.unreadable}`),
-    element('span', null, 'not read'), element('span', null, 'not read'), issueCell((issues.projects || {})[project.id]));
+    element('span', null, 'not read'), element('span', null, 'not read'), ...githubCells);
 }
 
 export function hygieneRows({ hygiene, scanned }) {

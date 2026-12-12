@@ -51,6 +51,12 @@ STAGING_FOLDER = ".installing"
 #: Where to get git, named in the message when it is missing.
 GIT_DOWNLOAD = "https://git-scm.com/download/win"
 _LOOPBACK_TIMEOUT_SECONDS = 1.0
+#: The longest the download of the requirements may take before the install gives up and says so.
+_DOWNLOAD_TIMEOUT_SECONDS = 900
+#: Named when the download fails: the places `requirements.txt` is fetched from (the app's one dependency
+#: comes from GitHub with git, and pip fetches its build tool from the Python package index).
+DOWNLOAD_HINT = ("This step downloads from github.com and pypi.org. Check the internet connection and any "
+                 "proxy or firewall, then run the installer again; nothing was changed.")
 
 
 class InstallError(Exception):
@@ -252,7 +258,7 @@ class Installer:
         environment = staging / ENVIRONMENT_FOLDER
         self._run([self._python, "-m", "venv", str(environment)])
         self._run([str(environment / "Scripts" / "python.exe"), "-m", "pip", "install", "--disable-pip-version-check",
-                   "-r", str(staging / PROGRAM_FOLDER / "requirements.txt")])
+                   "-r", str(staging / PROGRAM_FOLDER / "requirements.txt")], hint=DOWNLOAD_HINT)
 
     def _swap_in(self, staging: Path) -> None:
         """Moves each built folder into place, the old one aside first, and puts the old ones back if any step fails."""
@@ -298,11 +304,17 @@ class Installer:
             newline="")  # text mode would turn each \n into \r\n again, leaving \r\r\n
 
     @staticmethod
-    def _run(command: list[str]) -> None:
-        result = subprocess.run(command, capture_output=True, text=True, check=False,  # noqa: S603 - fixed arguments
-                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    def _run(command: list[str], hint: str = "") -> None:
+        """Runs one build step; a failure or a stall is an `InstallError` that ends with `hint`, when there is one."""
+        step = " ".join(command[:4])
+        try:
+            result = subprocess.run(command, capture_output=True, text=True, check=False,  # noqa: S603 - fixed arguments
+                                    timeout=_DOWNLOAD_TIMEOUT_SECONDS,
+                                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except subprocess.TimeoutExpired as error:
+            raise InstallError(f"{step} did not finish in {_DOWNLOAD_TIMEOUT_SECONDS // 60} minutes. {hint}".strip()) from error
         if result.returncode != 0:
-            raise InstallError(f"{' '.join(command[:4])} failed:\n{(result.stderr or result.stdout).strip()[-800:]}")
+            raise InstallError(f"{step} failed:\n{(result.stderr or result.stdout).strip()[-800:]}\n{hint}".rstrip())
 
 
 def default_target() -> Path:

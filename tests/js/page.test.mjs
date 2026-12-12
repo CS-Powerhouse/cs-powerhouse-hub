@@ -107,6 +107,26 @@ test('a repository the scan could not read shows why; one whose issues failed sh
   assert.match(rows[1], /issues not read: gh unavailable/);
 });
 
+test('when no repository is on GitHub the list says so once at its top, not on every row', () => {
+  // Given two repositories, neither with a GitHub remote
+  const projects = ['shop', 'blog'].map((id) => ({ id, name: id, git: { branch: 'main', remote: null } }));
+  // When the list is drawn
+  const [first, ...rows] = repoRows({ projects, issues: {}, roots: ['C:\\code'] });
+  // Then one line above the rows says it, and no row repeats it
+  assert.equal(first.textContent, 'None of these 2 repositories is on GitHub.');
+  assert.equal(rows.length, 2);
+  rows.forEach((rowNode) => assert.doesNotMatch(rowNode.textContent, /GitHub/));
+});
+
+test('when some repositories are on GitHub and some are not, each row keeps its own GitHub state', () => {
+  const projects = ['shop', 'blog'].map((id) => ({ id, name: id, git: { branch: 'main' } }));
+  const issues = { projects: { shop: { open: 2, url: 'https://github.com/o/shop/issues' } } };
+  const rows = repoRows({ projects, issues, roots: ['C:\\code'] }).map((node) => node.textContent);
+  assert.equal(rows.length, 2);
+  assert.match(rows[0], /2 open issues/);
+  assert.match(rows[1], /not on GitHub/);
+});
+
 test('the test-report hint keeps the backslashes of the folder it names', () => {
   const [hint] = testRows({ suites: [], folder: 'C:\\data\\test-results' });
   assert.match(hint.textContent, /C:\\data\\test-results\\<repository>\\<suite>\.xml/);
@@ -117,7 +137,8 @@ test('a repository with no remote says so instead of "in step"', () => {
     { id: 'solo', name: 'solo', git: { branch: 'main', remote: null, ahead: 0, behind: 0 } },
     { id: 'shared', name: 'shared', git: { branch: 'main', remote: 'https://github.com/o/shared', ahead: 0, behind: 0 } },
   ];
-  const [solo, shared] = repoRows({ projects, issues: {}, roots: ['C:\code'] }).map((node) => node.textContent);
+  const [solo, shared] = repoRows({ projects, issues: {}, roots: ['C:\code'] }).filter((node) => node.className === 'row')
+    .map((node) => node.textContent);
   assert.match(solo, /no remote/);
   assert.doesNotMatch(solo, /in step/);
   assert.match(shared, /in step/);
@@ -180,6 +201,14 @@ test('each count in the band links to the tab holding its rows', () => {
     ['repositories', '4 open issues'],
   ]);
   assert.equal(links[3].href, '?tab=repositories#issues-title');
+});
+
+test('one thing needing attention reads as one, in the answer and in the band', () => {
+  const one = { hygiene: { rows: [] }, drift: { rows: [] }, package_drift: { rows: [] }, test_results: { failing: 1 } };
+  const counts = summarize(pageState(one));
+  assert.equal(answerText(counts), '1 thing needs attention across 3 repositories.');
+  const checks = bandNodes(bandItems(counts)).map((item) => item.children[0]).find((link) => link.dataset.tab === 'checks');
+  assert.equal(checks.textContent, '1 needs attention');
 });
 
 test('before any folder is added, the band is one link to the Folders tab', () => {
@@ -276,7 +305,7 @@ test('a failed request frees its control for the next press', async () => {
 test('a repository git could not open says why, and claims nothing about its tree or remote', () => {
   const git = { branch: '(unreadable)', unreadable: "fatal: cannot change to 'C:\deep'", dirty: 0, ahead: 0, behind: 0, remote: null };
   const [text] = repoRows({ projects: [{ id: 'deep', name: 'deep', git }], issues: {}, roots: ['C:\code'] })
-    .map((node) => node.textContent);
+    .filter((node) => node.className === 'row').map((node) => node.textContent);
   assert.match(text, /cannot change to/);
   assert.doesNotMatch(text, /clean|no remote|in step/);
 });

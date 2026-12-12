@@ -36,6 +36,9 @@ at the machine's ports; the page paints it. Buttons go the other way, as `POST /
 
 ## Running the checks
 
+The page's JavaScript tests need Node.js; without it they are skipped, and the test run says so. `requirements-dev.txt`
+adds the pinned linter (`ruff`) and, for the release checks that are not part of the download, `playwright`.
+
 ```
 python -m unittest discover -s tests            # the Python tests, and the page's JavaScript tests under node
 python scripts/quality/code_quality_ratchet.py  # lint findings and file sizes may only go down

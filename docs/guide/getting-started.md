@@ -1,102 +1,178 @@
 # Getting started with CS Powerhouse Hub
 
-About ten minutes, from nothing installed to a service started from the page. Each step says
-what you should see, so you know when something is wrong. The installer and the page both walk you
-through it; this guide is the same path with what to expect at each step.
+From download to your first service started from the page, in about ten minutes.
+Each step says what you should see, so you know when something is wrong.
 
-## 1. What you need
+The pictures were taken with five made-up repositories, so yours will show your own.
 
-- Windows 10 or 11.
-- **Python 3.12 or later** and **git**. You do not have to check: the installer does, and offers to
-  install what is missing (see step 2). To check yourself, run `python --version` and `git --version`
-  in a Command Prompt.
-- An internet connection for the install (it downloads one small package).
-- Optional: the GitHub CLI (`gh`), only to read GitHub issues. You can skip it.
+## What you need
 
-## 2. Install
+- Windows 10 or 11. No administrator rights are needed for the app itself.
+- An internet connection while installing.
+- Python 3.12 or later, and git. You do not have to check: the installer looks for both and offers to install them.
+- Optional: the GitHub CLI (`gh`), only to list GitHub issues.
 
-Unpack the download, open the folder, and double-click `Install CS Powerhouse Hub.cmd`.
+Linux and macOS: see [Linux and macOS](#linux-and-macos) at the end.
 
-You should see a console window. If Python 3.12 or later or git is missing, it says which, and asks
-"Install it now with winget? (Y/N)". Answer **Y** and Windows installs it (a permission prompt from
-Windows may appear). Answer **N**, or if `winget` is not on your machine, it opens the download page;
-install from there, then double-click the installer again. Nothing is installed without your yes.
+## 1. Download and extract
 
-Then it runs for a minute or so, adds **CS Powerhouse Hub** to your Start menu, starts the app and
-opens your browser on its page. If it stops with a message, the message says what to do: stop a copy
-that is running, or choose another folder with `--target`. A failed install leaves any earlier
-install working. Running the installer again later upgrades the program and keeps your data.
+1. Download `cs-powerhouse-hub-<version>-windows.zip` from the [Releases page](https://github.com/CS-Powerhouse/cs-powerhouse-hub/releases).
+2. Right-click the zip and choose **Extract All...**, then **Extract**.
+3. Open the extracted folder. You should see `Install CS Powerhouse Hub.cmd` at its top.
 
-## 3. The first start, and starting it later
+Run the installer from the extracted folder, not from inside the zip.
 
-The installer has already started it: you should see a console window that says
-`CS Powerhouse Hub is running. Open: http://...`, and your browser open on the page, which begins
-**Set up CS Powerhouse Hub**. **Keep the console window open: closing it stops the Hub.**
-(Services you started from the page keep running.)
+## 2. Run the installer
 
-To start it another day, open **CS Powerhouse Hub** from the Start menu. A refresh of the page keeps
-working, but an old bookmark does not, because each start makes a new link. If the window closes at
-once or shows a message about a port or a data folder, the message says how to fix it.
+Double-click **`Install CS Powerhouse Hub.cmd`**.
 
-## 4. Add the folder your projects live in
+Windows may show a blue box that says **"Windows protected your PC"**.
+That is because the installer is not code-signed, not because anything is wrong with it.
 
-The setup page's second step asks for it. Type or paste the folder that holds your repositories (for
-example `C:\code`; a path copied with quotes works) and press **Add folder**.
+1. Click **More info**.
+2. Click **Run anyway**.
 
-You should see "Folder added and scanned", then a list of what was found. Repositories are found up to
-two folders below the one you add. A folder with no repositories says so. You can add more folders
-later on the **Folders** tab, and **Help** at the top of the page opens the setup again.
+Some machines show an "Open File - Security Warning" box instead. Click **Run**.
 
-## 5. Look around
+A console window opens and says `CS Powerhouse Hub: checking what this machine has.`
 
-- **Repositories**: each repository's branch, uncommitted files, and commits ahead of or behind its remote.
-- **Checks**: leftover branches, documents that point at files that are gone, package versions that
-  disagree between projects, and ports claimed twice.
-- Press **Scan again** (Repositories tab) after you change something; the page also refreshes by itself every few seconds.
+## 3. Let it fetch Python and git, if they are missing
 
-## 6. Declare a service, then start and stop it
+For each one, the window says `found`, or asks first:
 
-A service is a command a repository can run, such as a web server. The setup page's fourth step shows
-the shape below and, for a repository that declares nothing, offers to write the file: it suggests a
-command from what the repository holds, shows the whole file, and writes it only when you press the
-button. You can skip the step and write the file yourself. A repository declares a service in a file
-named `.claude\launch.json` at its top:
-
-```json
-{
-  "version": "0.0.1",
-  "configurations": [
-    { "name": "web", "runtimeExecutable": "node", "runtimeArgs": ["server.js"], "port": 3000 }
-  ]
-}
+```
+Python 3.12 or later was not found.
+Install Python 3.12 or later now with winget? [Y/n]
 ```
 
-Name the real program in `runtimeExecutable` (not `npm run dev`). If you wrote the file yourself, save
-it and press **Scan again**.
+- Press **Enter** (or **Y**) to install it with `winget`, Windows' own installer. Windows may ask you to allow it.
+- Press **n** to install it yourself. The window shows the download page and offers to open it. Install from there, then double-click the installer again.
+- Without `winget`, it shows the download page straight away.
 
-On the **Services** tab you should see a row `web  <repository>  port 3000  Stopped`, with **Start**
-and **Log** buttons. Until a repository declares one, that tab says "No services declared yet".
+Next it looks for the GitHub CLI (`gh`). That one is optional, and the default answer is no.
 
-- **Start** runs exactly that command, as you. The status changes to **Running** within a few seconds.
-- **Log** shows what it printed.
-- **Stop** ends it and everything it started.
+Nothing is installed without your yes.
 
-What the status words mean: **Port in use by another program** means something else already holds
-that port, so Start is not offered. **Stopped on its own** means it exited without you asking; read
-its Log. If Start says a program "is not installed or not on PATH", install it or correct
-`runtimeExecutable`.
+## 4. The page opens
 
-## 7. GitHub issues (optional)
+The installer then works for a minute or so. It:
 
-The setup page's last step says whether the GitHub CLI is installed and signed in. If it is not, it
-tells you to run `gh auth login` in a Command Prompt (install `gh` from https://cli.github.com/
-first, or let the installer offer it). Skipping it changes nothing else.
+- copies the program to `%LOCALAPPDATA%\Programs\CS Powerhouse Hub`,
+- downloads its one dependency into a private Python environment,
+- adds **CS Powerhouse Hub** to your Start menu,
+- starts the app, and opens its page in your browser.
 
-Afterward, on the **Repositories** tab, press **Refresh GitHub issues**. If `gh` is missing or you are
-not signed in, the notice says so and names the repositories it could not read.
+You should see a second console window that says `CS Powerhouse Hub is running. Open: http://...`.
 
-## 8. Remove it
+**Keep that window open. Closing it stops the Hub.** Services you started from the page keep running.
 
-Run `python scripts\install\install.py --uninstall` from the unpacked download (stop the Hub
-first). It removes the program and the Start menu entry, and leaves your folders list and logs in
-`%LOCALAPPDATA%\CS Powerhouse Hub`; delete that folder too if you want them gone.
+The page opens on **Set up CS Powerhouse Hub**. Press **Get started**.
+
+If the installer stops with a message, the message says what to do.
+A failed install leaves any earlier install working.
+
+## 5. Add the folder your repositories live in
+
+1. Paste the folder that holds your repositories, for example `C:\code`. A path copied with quotes works.
+2. Press **Add folder**.
+
+You should see "Folder added and scanned", then a list of what was found.
+Each repository shows its branch, its uncommitted files, and whether it is ahead of or behind its remote.
+
+![Step 3 of the setup walkthrough: five repositories found, each with its branch, uncommitted files and whether it is ahead of or behind its remote](images/setup-found.png)
+
+Repositories are found up to two folders below the one you add.
+Press **Next**.
+
+## 6. Declare a service
+
+A service is a command a repository can run, such as a web server.
+A repository declares it in a file named `.claude\launch.json` at its top.
+
+1. Press **Declare a service** beside a repository that declares nothing yet.
+2. The Hub suggests a command from what the repository holds. Change anything that is not right.
+3. Check the file shown below the form. Nothing is written until you press the button.
+4. Press **Write .claude/launch.json**.
+
+![The declare form for notes-app: name web, program python, arguments server.py 5000, port 5000, and the exact launch.json it will write](images/setup-declare.png)
+
+Name the real program (`node`, `python`), not `npm run dev`.
+The Hub recognizes a running service by its command line.
+
+You can skip this step and write the file yourself. The [README](../../README.md#declaring-a-service) shows the format.
+
+## 7. Start it, then stop it
+
+1. Press **Start** beside the service. Within a few seconds its status reads **Running**.
+2. Press **Log** to see what it printed.
+3. Press **Stop**. It ends, along with everything it started.
+
+![The start-and-stop step: the web service in notes-app reads Running with a Stop button, the other two read Stopped](images/setup-start-stop.png)
+
+What the other status words mean:
+
+- **Port in use by another program**: something else holds that port, so Start is not offered.
+- **Stopped on its own**: it exited without you asking. Read its Log.
+
+If Start says a program "is not installed or not on PATH", install it or correct `runtimeExecutable`.
+
+## 8. Sign in to GitHub (optional)
+
+This step lets the Hub list each repository's open issues and pull requests. Everything else works without it.
+
+The step says whether `gh` is installed and signed in. To sign in, open a Command Prompt and run:
+
+```
+gh auth login
+```
+
+Then press **Check again**. Press **Finish** when you are done, signed in or not.
+
+![The GitHub step: gh is installed but not signed in, with the gh auth login command and a Check again button](images/setup-github.png)
+
+## 9. Day to day
+
+Open **CS Powerhouse Hub** from the Start menu. Each start makes a new link, so an old bookmark does not work. A refresh does.
+
+The top of the page answers first: how many services are running, how many repositories have uncommitted work or are behind, and what needs attention. Each number opens the tab that lists it.
+
+![The Services tab: two of three services running, each with its port, status and Stop or Start button](images/overview.png)
+
+- **Services**: start, stop and read the log of every declared service.
+- **Repositories**: each repository's branch, uncommitted files, and commits ahead or behind. **Scan again** after you change something. Below it, what changed since the last scan.
+- **Checks**: leftover branches, documents that point at files that are gone, package versions that disagree, and ports claimed twice.
+- **Folders**: add or remove folders, and see when each answer was last read.
+
+![The Repositories tab: five repositories in mixed states, and what changed since the last scan](images/repositories.png)
+
+**Help**, at the top of the page, opens the setup walkthrough again.
+
+The page follows your system's light or dark setting, and fits a phone-width window.
+
+![The Services tab at phone width: the summary stacks, and each service shows its status with Stop or Start below its name](images/phone.png)
+
+![The Repositories tab in the dark theme](images/dark.png)
+
+## 10. Upgrade
+
+1. Download and extract the new zip.
+2. Close the Hub's console window.
+3. Double-click `Install CS Powerhouse Hub.cmd` in the new folder.
+
+It replaces the program and keeps your folders list and logs. It says `upgraded from <old> to <new>`.
+
+## 11. Uninstall
+
+1. Close the Hub's console window. Stop any services you started first, if you want them stopped.
+2. Open a Command Prompt in the extracted download folder.
+3. Run `python scripts\install\install.py --uninstall`
+
+It removes the program and the Start menu entry.
+It leaves your folders list and logs in `%LOCALAPPDATA%\CS Powerhouse Hub`. Delete that folder too if you want them gone.
+
+## Linux and macOS
+
+The installer and starting or stopping services are Windows only.
+
+- **Linux**: the page, the scan and the repository views work (checked in a clean container). Start is refused, because the Hub could not find the service again or stop it. Run it from the extracted folder with `python3 -m pip install -r requirements.txt`, then `python3 server.py --open`.
+- **macOS**: not tried. The same commands should start the page. If you try it, an issue saying how it went is welcome.

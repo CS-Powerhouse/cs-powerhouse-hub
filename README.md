@@ -4,22 +4,43 @@
 
 Works on its own: it does not need CS Powerhouse or any other app installed. It needs Python 3.12
 or later and git, and the installer offers to fetch them for you; the GitHub issues view also uses
-the GitHub CLI (`gh`) when it is signed in, which is optional.
+the GitHub CLI (`gh`) when it is signed in, which is optional. [What it needs](#what-it-needs) lists
+everything.
 
-> **Early preview.** Windows only so far; the dashboard has also been checked on Linux in a headless
-> container, but starting and stopping services is not available there. Tested on a small number of
-> machines, so expect rough edges. It comes with no warranty, as the [license](LICENSE) says. Problems
-> are welcome as [GitHub issues](../../issues/new/choose).
+> **Early preview, and a free utility provided as is, with no warranty** (see the [license](LICENSE)).
+> Its developer tested it on Windows 11. The dashboard was also checked on Linux in a headless
+> container, where starting and stopping services is not available. macOS has not been tried, and
+> an issue saying how it went is welcome. Expect rough edges, and report problems as
+> [GitHub issues](../../issues/new/choose).
 
 ## What it looks like
 
-Taken with two throwaway repositories made for the picture.
+Taken with five made-up repositories. The [getting-started guide](docs/guide/getting-started.md) has a picture of every setup step.
 
-![The setup walkthrough listing the two repositories it found](docs/guide/images/setup-walkthrough.png)
+![The Services tab: two of three services running, each with its port, status and a Stop or Start button, under a summary of services, repositories and what needs attention](docs/guide/images/overview.png)
 
-![A service started from the page](docs/guide/images/start-and-stop.png)
+![The Repositories tab in the dark theme: five repositories on main or a feature branch, clean or with uncommitted files, in step with, ahead of or behind their remotes](docs/guide/images/dark.png)
 
-![The dashboard's repositories tab, with what changed since the last scan](docs/guide/images/repositories.png)
+![The setup walkthrough's first look at a folder: five repositories found, each with its branch, uncommitted files and remote state](docs/guide/images/setup-found.png)
+
+![The setup walkthrough's start-and-stop step: a service just started reads Running, the other two read Stopped](docs/guide/images/setup-start-stop.png)
+
+## What it needs
+
+| Need | Detail | If it is missing |
+|---|---|---|
+| Windows 10 or 11 | Process control uses job objects, `netstat` and PowerShell, all part of Windows. | Not supported elsewhere (see "Windows only"). |
+| Python 3.12 or later | Runs the app and builds its private environment (`venv` and `pip` come with the python.org installer). | The installer offers `winget install Python.Python.3.12`, or shows the download page. |
+| git | On `PATH`: the scan reads each repository with it, and the install fetches the dependency with it. | The installer offers `winget install Git.Git`, or shows the download page. |
+| `winget` | Optional: only for the installer's offers above (it ships with current Windows 10 and 11). | The installer shows the download pages instead. |
+| `sturdykit` 0.1.0 | The one Python package it needs, pinned in `requirements.txt`, standard library only, MIT licensed. | Installed for you, into the private environment. |
+| GitHub CLI (`gh`) | Optional: only the GitHub issues view, and only when signed in (`gh auth login`). | The rest works without it. |
+| Internet, at install time only | `github.com` (the dependency, through git) and `pypi.org` (pip's build tool). Behind a proxy or firewall, allow both. | The installer stops with a message naming both, and changes nothing. |
+| Port `8765` | On `127.0.0.1` only. `--port N` moves it. Nothing else is opened. | Start says which program holds it. |
+| Node.js | Only to run the page's own tests when changing the code. | Those tests are skipped. |
+
+A service you start from the page needs whatever its own repository's command needs (Node, Python, ...);
+the Hub does not install those.
 
 ## What it does
 
@@ -45,13 +66,13 @@ Taken with two throwaway repositories made for the picture.
 **New here?** [docs/guide/getting-started.md](docs/guide/getting-started.md) walks the first ten minutes
 and says what you should see at each step.
 
-Unpack the download and double-click **`Install CS Powerhouse Hub.cmd`**. It does the rest:
+Download `cs-powerhouse-hub-<version>-windows.zip` from the [Releases page](https://github.com/CS-Powerhouse/cs-powerhouse-hub/releases), extract it, and double-click **`Install CS Powerhouse Hub.cmd`**. It does the rest:
 
 1. It checks for Python 3.12 or later and for git. If one is missing it says so and offers to install
    it with Windows' own `winget`, asking you first in the window; if you decline, or `winget` is not
    there, it prints the download page (and offers to open it) and tells you to run the installer again.
 2. It copies the program to `%LOCALAPPDATA%\Programs\CS Powerhouse Hub`, makes a private Python
-   environment beside it and downloads the one dependency into that.
+   environment beside it and downloads the one dependency into that (from `github.com`, with git).
 3. It adds **CS Powerhouse Hub** to your Start menu, starts the app and opens its page, which walks you
    through choosing a folder of repositories and starting a first service. Every step after the first
    three can be skipped, and Help on the page reopens the walkthrough.
@@ -59,7 +80,7 @@ Unpack the download and double-click **`Install CS Powerhouse Hub.cmd`**. It doe
 The GitHub CLI is offered, never required. Run the installer again to upgrade: it replaces the program
 and keeps your data folder. `--target FOLDER` installs elsewhere; `--uninstall` (with
 `python scripts\install\install.py`) removes the program and the shortcut and leaves your data
-folder alone. It needs a connection to the internet to fetch the dependency.
+folder alone. It needs a connection to the internet to fetch the dependency, from `github.com` and `pypi.org`.
 `THIRD_PARTY_NOTICES.txt` in the package lists every package it installs and that package's license.
 
 ## Running it

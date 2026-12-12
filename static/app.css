@@ -207,7 +207,7 @@ nav.standalone a { display: inline-block; min-height: var(--target-min); }
 .setup-text { display: block; margin: var(--space-2) 0; max-width: 60rem; }
 .sample { margin: var(--space-2) 0; padding: var(--space-2); background: var(--surface-raised); font-family: var(--mono); font-size: var(--text-sm); overflow-x: auto; }
 .setup-declare { margin: var(--space-3) 0; padding: var(--space-2); background: var(--surface-raised); }
-.setup-declare input[type="text"] { flex: 0 1 12rem; }
+.setup-declare input[type="text"] { flex: 0 1 10rem; min-width: 0; }
 label { color: var(--text-muted); font-size: var(--text-sm); }
 /* A section the page hides with the hidden attribute stays hidden even where a rule gives it a display (the tabs, the summary). */
 [hidden] { display: none !important; }

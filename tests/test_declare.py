@@ -182,10 +182,12 @@ class GitHubCliTests(unittest.TestCase):
         self.assertEqual((status.installed, status.signed_in), (False, False))
         self.assertIn("cli.github.com", status.detail)
 
-    def test_an_installed_gh_that_is_signed_out_says_to_sign_in(self) -> None:
+    def test_an_installed_gh_that_is_signed_out_says_so_and_leaves_the_command_to_the_page(self) -> None:
         status = GitHubCli(which=lambda _name: "gh.exe", run=self.runner(1)).status()
         self.assertEqual((status.installed, status.signed_in), (True, False))
-        self.assertIn("gh auth login", status.detail)
+        self.assertIn("not signed in", status.detail)
+        # The setup page shows `gh auth login` as its own command right below this line, so saying it here too repeats it
+        self.assertNotIn("gh auth login", status.detail)
 
     def test_a_signed_in_gh_is_reported_signed_in(self) -> None:
         status = GitHubCli(which=lambda _name: "gh.exe", run=self.runner(0)).status()

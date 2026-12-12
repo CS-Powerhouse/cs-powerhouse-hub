@@ -26,8 +26,8 @@ class SlowClient(unittest.TestCase):
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         server.daemon_threads = True
         threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)  # runs second: the socket is closed only after the loop has stopped
         self.addCleanup(server.shutdown)
-        self.addCleanup(server.server_close)
         port = server.server_address[1]
         client = socket.create_connection(("127.0.0.1", port), timeout=5)
         self.addCleanup(client.close)

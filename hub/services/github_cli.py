@@ -44,4 +44,4 @@ class GitHubCli:
             return GitHubCliStatus(True, False, f"gh is installed but could not be asked ({type(error).__name__})")
         if result.returncode == 0:
             return GitHubCliStatus(True, True, "gh is installed and signed in.")
-        return GitHubCliStatus(True, False, "gh is installed but not signed in. Run gh auth login in a Command Prompt.")
+        return GitHubCliStatus(True, False, "gh is installed but not signed in.")

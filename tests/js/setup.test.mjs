@@ -74,6 +74,12 @@ test('the declare step shows the launch.json shape and offers every repository t
   assert.match(text, /Adds: Start and Stop buttons/);
 });
 
+test('the declare step counts the services already declared and reads right for one or several', () => {
+  assert.match(render(withFolder({ services: [service('shop')] }), 'declare').text, /1 declared\. Go on to start it\./);
+  const two = withFolder({ services: [service('shop'), service('blog')] });
+  assert.match(render(two, 'declare').text, /2 declared\. Go on to start one\./);
+});
+
 test('declaring shows the exact file that will be written and says nothing is written until the button is pressed', () => {
   const declaring = { id: 'blog', repository: 'blog', name: 'web', program: 'node', args: 'server.js', port: '3000', reason: 'it holds server.js' };
   const { text } = render(withFolder(), 'declare', { declaring });

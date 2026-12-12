@@ -40,7 +40,7 @@ export function bandItems(counts) {
     { tab: 'services', count: counts.running, label: `of ${plural(counts.services, 'service', 'services')} running` },
     { tab: 'repositories', count: counts.repositories, label: counts.repositories === 1 ? 'repository' : 'repositories',
       detail: `${counts.uncommitted} uncommitted, ${counts.behind} behind` },
-    { tab: 'checks', count: counts.attention, label: 'need attention', tone: counts.attention ? 'failure' : 'passed' },
+    { tab: 'checks', count: counts.attention, label: counts.attention === 1 ? 'needs attention' : 'need attention', tone: counts.attention ? 'failure' : 'passed' },
   ];
   if (counts.issuesRead) items.push({ tab: 'repositories', count: counts.openIssues, label: 'open issues', target: 'issues-title' });
   return items;

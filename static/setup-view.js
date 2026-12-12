@@ -101,7 +101,7 @@ function declare(model, ui) {
   ];
   const undeclared = model.undeclared;
   if (model.hasServices) {
-    nodes.push(paragraph(`${model.state.services.length} declared. Go on to start it.`));
+    nodes.push(paragraph(`${model.state.services.length} declared. Go on to start ${model.state.services.length === 1 ? 'it' : 'one'}.`));
   }
   if (undeclared.length) {
     nodes.push(paragraph('These repositories declare nothing yet. Choose one and the Hub will suggest a command and write the file once you confirm it:'));
