@@ -26,6 +26,7 @@ class HealthProbe:
     """
 
     _TLS_CONTEXT: ssl.SSLContext | None = None
+    _OPENER: urllib.request.OpenerDirector | None = None
 
     @classmethod
     def _create_unverified_tls(cls) -> ssl.SSLContext:
@@ -53,6 +54,22 @@ class HealthProbe:
             cls._TLS_CONTEXT = cls._create_unverified_tls()
         return cls._TLS_CONTEXT
 
+    @classmethod
+    def get_opener(cls) -> urllib.request.OpenerDirector:
+        """An opener that never sends a probe through a proxy.
+
+        ``urlopen`` honours ``HTTP_PROXY``/``HTTPS_PROXY`` for every host, and
+        on Windows the system proxy too, unless ``NO_PROXY`` names the host. A
+        probe of 127.0.0.1 sent to a corporate proxy reaches the proxy's own
+        loopback, not this machine's, so a service that is answering reads as
+        down. An empty ``ProxyHandler`` turns proxying off for this opener only.
+        """
+        if cls._OPENER is None:
+            cls._OPENER = urllib.request.build_opener(
+                urllib.request.ProxyHandler({}),
+                urllib.request.HTTPSHandler(context=cls.get_tls_context()))
+        return cls._OPENER
+
     @staticmethod
     def probe(url: str | None, path: str | None = None) -> dict | None:
         """GET the service and report (ok, status, latency_ms) — never raises.
@@ -75,8 +92,7 @@ class HealthProbe:
             target = url.rstrip("/") + normalized_path
         started = time.monotonic()
         try:
-            with urllib.request.urlopen(target, timeout=HEALTH_TIMEOUT,
-                                        context=HealthProbe.get_tls_context()) as response:
+            with HealthProbe.get_opener().open(target, timeout=HEALTH_TIMEOUT) as response:
                 status = response.status
         except urllib.error.HTTPError as error:
             status = error.code

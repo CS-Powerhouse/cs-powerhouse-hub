@@ -11,6 +11,7 @@ logged before the restart.
 
 from __future__ import annotations
 
+import hashlib
 import re
 import time
 from collections.abc import Callable, Iterable
@@ -52,6 +53,12 @@ PRUNE_EVERY_SECONDS = 3_600
 PRUNE_REPLACE_DELAYS: tuple[float, ...] = (0.2,) * 4
 UNSAFE = re.compile(r"[^a-z0-9._-]+")
 
+# How much of a service id's readable slug a log name keeps, and how much of
+# its hash follows it. The hash is what makes the name unique; the slug is only
+# there so a person listing the folder can tell the files apart.
+SLUG_CHARS = 160
+ID_HASH_CHARS = 12
+
 
 class LogStore:
     """Owns the `logs/` directory and one file per service.
@@ -70,8 +77,50 @@ class LogStore:
         return self._dir
 
     def path_for(self, service_id: str) -> Path:
-        slug = UNSAFE.sub("-", str(service_id).lower()).strip("-")
-        return self._dir / f"{slug[:180]}.log"
+        """The service's own log file: a readable slug, then a hash of the exact id.
+
+        The slug alone folded different ids into one file -- `shop::web-api`
+        and `shop-web::api` both became `shop-web-api.log`, so two services
+        wrote into, and rotated, each other's log. The hash keeps every id apart.
+        """
+        service_id = str(service_id)
+        digest = hashlib.sha256(service_id.encode("utf-8")).hexdigest()[:ID_HASH_CHARS]
+        return self._dir / f"{self._slug(service_id)[:SLUG_CHARS]}-{digest}.log"
+
+    def legacy_path_for(self, service_id: str) -> Path:
+        """Where a log lived before names carried a hash (0.1.1 and earlier)."""
+        return self._dir / f"{self._slug(str(service_id))[:180]}.log"
+
+    @staticmethod
+    def _slug(service_id: str) -> str:
+        return UNSAFE.sub("-", service_id.lower()).strip("-")
+
+    def _readable_path(self, service_id: str) -> Path:
+        """The file to read: the service's own, or the old shared name until it is moved.
+
+        A service started before an upgrade keeps writing to the old name until
+        it is restarted (it holds that file open), so the viewer reads it there.
+        """
+        path = self.path_for(service_id)
+        legacy = self.legacy_path_for(service_id)
+        return legacy if not path.exists() and legacy.exists() else path
+
+    @staticmethod
+    def _adopt_legacy(legacy: Path, path: Path) -> None:
+        """Move an old-named log (and its rotation) to the new name, at launch.
+
+        Launch is the one moment nothing holds the file (see `open_for_append`).
+        If two services shared the old name, the first one launched takes the
+        file, which already held both services' lines.
+        """
+        if path.exists() or not legacy.exists():
+            return
+        for old, new in ((legacy, path), (legacy.with_suffix(".log.1"), path.with_suffix(".log.1"))):
+            try:
+                if old.exists() and not new.exists():
+                    old.rename(new)
+            except OSError:
+                pass
 
     def open_for_append(self, service_id: str) -> tuple[Path, IO[bytes]]:
         """A handle to hand to a child process as its stdout and stderr.
@@ -85,6 +134,7 @@ class LogStore:
         against every service it was written for.
         """
         path = self.path_for(service_id)
+        self._adopt_legacy(self.legacy_path_for(service_id), path)
         self._rotate_if_large(path)
         return path, path.open("ab")
 
@@ -156,7 +206,8 @@ class LogStore:
         sweep is silent otherwise, and a maintenance task that reports nothing
         cannot be told apart from one that never ran.
         """
-        skip = {self.path_for(service_id).name for service_id in held or ()}
+        skip = {path.name for service_id in held or ()
+                for path in (self.path_for(service_id), self.legacy_path_for(service_id))}
         cutoff = time.time() - STALE_AFTER_SECONDS
         pruned, lines, deleted = 0, 0, 0
         try:
@@ -196,7 +247,7 @@ class LogStore:
         the file may have rotated between two polls, and a log viewer that
         breaks when that happens is worse than one that skips a little.
         """
-        path = self.path_for(service_id)
+        path = self._readable_path(service_id)
         try:
             size = path.stat().st_size
         except OSError:
@@ -215,6 +266,18 @@ class LogStore:
             "size": size,
         }
 
+    @staticmethod
+    def _past_carried_line(cursor: int, carry: bytes, end: int) -> int:
+        """Where the next page ends when the scan cap, not the line count, ended this one.
+
+        The cap stops with a line's head still unread: `carry` is its tail,
+        never shown. Ending the next page after it brings the line back whole.
+        A single line longer than the whole cap would end there again forever,
+        so that one is still cut at `cursor`.
+        """
+        resume = cursor + len(carry)
+        return resume if carry and resume < end else cursor
+
     def tail_lines(self, service_id: str, limit: int = 20, before: int | None = None,
                    include_noise: bool = False) -> dict[str, Any]:
         """The last `limit` useful lines ending at `before`, newest page first.
@@ -230,7 +293,7 @@ class LogStore:
         page. Reported rather than swallowed: a viewer that quietly hides
         thousands of lines is misrepresenting what the log contains.
         """
-        path = self.path_for(service_id)
+        path = self._readable_path(service_id)
         try:
             size = path.stat().st_size
         except OSError:
@@ -290,11 +353,10 @@ class LogStore:
         except OSError:
             return {"lines": [], "next_before": 0, "exhausted": True,
                     "dropped": 0, "size": size}
-        cursor = stop_at
+        cursor = stop_at if full else self._past_carried_line(cursor, carry, end)
 
-        # `cursor` is where the next page should end. It is only exact to the
-        # block boundary, and that is fine: a page overlapping the previous
-        # one by part of a line is invisible, while a gap would lose lines.
+        # `cursor` is where the next page should end: the start of the last
+        # line shown, or the end of a line the scan cap left unread.
         lines.reverse()
         return {
             "lines": lines,

@@ -15,7 +15,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from hub.process import lognoise  # noqa: E402
+from hub.process import lognoise, servicelog  # noqa: E402
 from hub.process.servicelog import PRUNE_REPLACE_DELAYS, LogStore  # noqa: E402
 
 UVICORN_OK = 'INFO:     127.0.0.1:53088 - "GET /health HTTP/1.1" 200 OK'
@@ -187,3 +187,31 @@ class TailAndPrune(unittest.TestCase):
         self.assertEqual(len(seen), 100)
         self.assertEqual(seen[0], "line 0")
         self.assertEqual(seen[-1], "line 99")
+
+    def walk(self, limit):
+        """Every page from the newest back, oldest line first; stops if paging stalls."""
+        seen, before, previous = [], None, object()
+        while before != previous:
+            page = self.store.tail_lines(self.SERVICE, limit=limit, before=before)
+            seen = page["lines"] + seen
+            if page["exhausted"]:
+                break
+            previous, before = before, page["next_before"]
+        return seen
+
+    def test_a_page_ended_by_the_scan_cap_does_not_split_a_line(self):
+        # The cap ends a page part-way through a line: the line's tail was
+        # carried, then dropped, and the next page showed only its head.
+        lines = [f"line {n:03d} " + "x" * (n % 7) for n in range(60)]
+        self.write(lines)
+        with mock.patch.object(servicelog, "REVERSE_BLOCK_BYTES", 16), \
+                mock.patch.object(servicelog, "REVERSE_MAX_BYTES", 40):
+            self.assertEqual(self.walk(limit=1000), lines)
+
+    def test_a_line_longer_than_the_scan_cap_still_lets_paging_move_on(self):
+        lines = ["first", "y" * 200, "last"]
+        self.write(lines)
+        with mock.patch.object(servicelog, "REVERSE_BLOCK_BYTES", 16), \
+                mock.patch.object(servicelog, "REVERSE_MAX_BYTES", 40):
+            seen = self.walk(limit=1000)
+        self.assertEqual((seen[0], seen[-1]), ("first", "last"))

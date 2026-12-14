@@ -39,6 +39,44 @@ class Paths(unittest.TestCase):
         self.assertNotEqual(self.store.path_for(SERVICE), self.store.path_for(SERVICE + "2"))
 
 
+    def test_ids_that_fold_to_the_same_slug_still_get_their_own_file(self):
+        # The pair the review found: both used to become shop-web-api.log.
+        self.assertNotEqual(self.store.path_for("shop::web-api"),
+                            self.store.path_for("shop-web::api"))
+        self.assertNotEqual(self.store.path_for("Thing::API"), self.store.path_for("thing::api"))
+
+    def test_a_very_long_id_keeps_its_hash(self):
+        long_id = "x" * 400
+        self.assertNotEqual(self.store.path_for(long_id), self.store.path_for(long_id + "y"))
+
+
+class OldNames(unittest.TestCase):
+    """Logs written under the name used up to 0.1.1, before names carried a hash."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.store = LogStore(Path(self.temp.name))
+        self.addCleanup(self.temp.cleanup)
+        self.legacy = self.store.legacy_path_for(SERVICE)
+        self.legacy.write_text("from before the upgrade\n", encoding="utf-8")
+
+    def test_a_service_still_writing_to_the_old_name_is_read_there(self):
+        self.assertIn("from before the upgrade", self.store.read(SERVICE)["text"])
+        self.assertEqual(self.store.tail_lines(SERVICE)["lines"], ["from before the upgrade"])
+
+    def test_launch_moves_the_old_log_to_the_service_own_name(self):
+        path, handle = self.store.open_for_append(SERVICE)
+        with handle:
+            handle.write(b"after\n")
+        self.assertFalse(self.legacy.exists())
+        self.assertEqual(path.read_text(encoding="utf-8"), "from before the upgrade\nafter\n")
+
+    def test_a_sweep_leaves_the_old_name_alone_while_its_service_runs(self):
+        self.legacy.write_text("x\n" * 30_000, encoding="utf-8")
+        self.store.sweep(held=[SERVICE])
+        self.assertEqual(self.legacy.read_text(encoding="utf-8").count("x"), 30_000)
+
+
 class Reading(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

@@ -2,9 +2,6 @@
  "_description": "The most each file may carry; lowered by --tighten, never raised to let a change pass. See scripts/quality/code_quality_ratchet.py.",
  "size_limit": 600,
  "lint": {
-  "hub/process/health.py": {
-   "S310": 1
-  },
   "hub/process/launcher.py": {
    "S603": 1
   },

@@ -3,7 +3,7 @@
 
 [project]
 name = "cs-powerhouse-hub"
-version = "0.1.1"
+version = "0.1.2"
 description = "Start and stop the dev services on one Windows machine, and see every git repository's state, in one page."
 requires-python = ">=3.12"
 license = "MIT"
