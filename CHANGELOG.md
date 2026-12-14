@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 (early preview)
+
+- The "GitHub issues" link in the README opens this repository's issues; before, it led to a page that does not exist.
+- The license names the company that owns the app as its copyright holder.
+
 ## 0.1.0 (early preview)
 
 The first public release.

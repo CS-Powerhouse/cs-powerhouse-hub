@@ -11,7 +11,7 @@ everything.
 > Its developer tested it on Windows 11. The dashboard was also checked on Linux in a headless
 > container, where starting and stopping services is not available. macOS has not been tried, and
 > an issue saying how it went is welcome. Expect rough edges, and report problems as
-> [GitHub issues](../../issues/new/choose).
+> [GitHub issues](https://github.com/CS-Powerhouse/cs-powerhouse-hub/issues/new/choose).
 
 ## What it looks like
 

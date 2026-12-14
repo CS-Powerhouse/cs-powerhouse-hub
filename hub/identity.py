@@ -10,7 +10,7 @@ PRODUCT_NAME = "CS Powerhouse Hub"
 
 #: This release's version. `pyproject.toml` carries the same number (a test holds them equal), because the
 #: installer and the package builder read it there and the running app cannot count on that file being present.
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 
 #: Prefix of every named job object (`hub/process/winjob.py`). Changing it orphans
 #: the jobs of services already running, so it is fixed for the life of an edition.
