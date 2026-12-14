@@ -7,6 +7,8 @@ or later and git, and the installer offers to fetch them for you; the GitHub iss
 the GitHub CLI (`gh`) when it is signed in, which is optional. [What it needs](#what-it-needs) lists
 everything.
 
+Screenshots and the download are on [its home page](https://tools.belchamber.us/cs-powerhouse-hub/).
+
 > **Early preview, and a free utility provided as is, with no warranty** (see the [license](LICENSE)).
 > Its developer tested it on Windows 11. The dashboard was also checked on Linux in a headless
 > container, where starting and stopping services is not available. macOS has not been tried, and
