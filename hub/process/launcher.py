@@ -5,9 +5,8 @@ Split out of supervisor.py, which was growing two jobs at once: deciding
 mechanics of actually spawning it. This module is only the mechanics, and it
 holds no state beyond where logs go.
 
-The two tiers are still distinguished elsewhere -- see MISSION.md's "Control
-plane" section for why a `run.bat` is not treated as a service entrypoint --
-but they spawn the same way here: no console window, output captured to a log
+The two tiers are still distinguished elsewhere (a `run.bat` is not treated as
+a service entrypoint), but they spawn the same way here: no console window, output captured to a log
 file. A popup per launch was intrusive, and a script tier's install/build
 output still needs somewhere to go, so it goes to the same kind of log file
 the supervised tier already uses.

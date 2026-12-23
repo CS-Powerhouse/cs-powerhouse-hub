@@ -1,23 +1,45 @@
-// The page's tabs. Each tab is a button with role="tab" and data-tab; its panel is "panel-<name>".
-// The chosen tab is kept in the address as ?tab=<name>, so a reload or a copied link opens the same
-// one. replaceState keeps the path and drops any fragment: the launch token has already been taken
+// A strip of tabs: the page's own, or one inside a tab. Each tab is a button with role="tab" whose id
+// is "tab-<name>"; its panel is "panel-<name>". The chosen tab is kept in the address as ?tab=<name>,
+// and a nested strip adds &view=<name> unless its first view is showing, so a reload or a copied link
+// opens the same one. replaceState keeps the path and drops any fragment: the launch token has already been taken
 // out of it (api.js), and a stale #target must not scroll a later visit.
 
 const KEYS = { ArrowRight: 1, ArrowLeft: -1 };
 
 export class TabSet {
-  constructor(doc, location, history, names) {
+  // `param` is the address key; `anchors` maps an older link's fragment to the tab that now holds it.
+  constructor(doc, location, history, names, { param = 'tab', anchors = {} } = {}) {
     this.doc = doc;
     this.location = location;
     this.history = history;
     this.names = names;
+    this.param = param;
+    this.anchors = anchors;
     this.current = null;
+    this.owner = null;
+    this.nested = new Map();
+  }
+
+  // Puts `child`, a strip of views, inside the tab `name`, whose address then carries the view.
+  nest(name, child) {
+    child.owner = this;
+    this.nested.set(name, child);
+    return this;
   }
 
   // The tab the address asks for, or null when it names none of ours.
   get requested() {
-    const name = new URLSearchParams(this.location.search).get('tab');
-    return this.names.includes(name) ? name : null;
+    const name = new URLSearchParams(this.location.search).get(this.param);
+    if (this.names.includes(name)) return name;
+    return this.anchors[this.location.hash] || null;
+  }
+
+  // Writes the tab, and the view inside it, into the address.
+  remember() {
+    let query = `?${this.param}=${this.current}`;
+    const child = this.nested.get(this.current);
+    if (child && child.current && child.current !== child.names[0]) query += `&${child.param}=${child.current}`;
+    this.history.replaceState(null, '', `${this.location.pathname}${query}`);
   }
 
   tab(name) {
@@ -34,7 +56,7 @@ export class TabSet {
       this.doc.getElementById(`panel-${each}`).hidden = !chosen;
     });
     this.current = name;
-    if (remember) this.history.replaceState(null, '', `${this.location.pathname}?tab=${name}`);
+    if (remember) (this.owner || this).remember();
     if (focus) this.tab(name).focus();
   }
 

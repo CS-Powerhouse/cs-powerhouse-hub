@@ -1,7 +1,7 @@
 // Wires the page: loads the state, paints each section, and forwards each button to the API.
 
 import { HubApi } from './api.js';
-import { driftRows, freshnessRows, packageRows, portRows, testRows } from './checks.js';
+import { CHECKS, checkNodes, freshnessRows } from './checks.js';
 import { formatWhen } from './dates.js';
 import { LogView } from './logview.js';
 import { issueRefreshNotice } from './notices.js';
@@ -9,18 +9,22 @@ import { SectionPainter } from './painter.js';
 import { PendingKeys } from './pending.js';
 import { SetupFlow } from './setup.js';
 import { button } from './dom.js';
-import { changeRows, hygieneRows, issueRows, repoRows, rootRows, serviceRows } from './render.js';
-import { answerText, bandItems, bandNodes, summarize } from './summary.js';
+import { changeRows, issueRows, repoRows, rootRows, serviceRows } from './render.js';
+import { answerText, bandItems, bandNodes, paintFaultCount, summarize } from './summary.js';
 import { TabSet } from './tabs.js';
 
 const REFRESH_MS = 5000;
 const TAB_NAMES = ['services', 'repositories', 'checks', 'folders'];
+const REPOSITORY_VIEWS = ['list', 'changes', 'issues'];
+// Links made before the repository views were tabs named a heading.
+const OLD_ANCHORS = { '#changes-title': 'changes', '#issues-title': 'issues' };
 
 class HubPage {
-  constructor(api, doc, tabs, browser) {
+  constructor(api, doc, tabs, views, browser) {
     this.api = api;
     this.doc = doc;
     this.tabs = tabs;
+    this.views = views;
     this.setup = new SetupFlow({ api, doc, ...browser, notify: (text, isError) => this.notify(text, isError),
       run: (call, done, key) => this.run(call, done, key), clear: () => this.dismiss() });
     // The first state decides the opening tab when the address names none: Folders on a first run.
@@ -34,7 +38,9 @@ class HubPage {
 
   start() {
     this.doc.addEventListener('click', (event) => this.onClick(event));
-    this.doc.querySelector('[role="tablist"]').addEventListener('keydown', (event) => this.tabs.onKey(event));
+    this.byId('tablist').addEventListener('keydown', (event) => this.tabs.onKey(event));
+    this.byId('repo-views').addEventListener('keydown', (event) => this.views.onKey(event));
+    this.views.show(this.views.requested || REPOSITORY_VIEWS[0], { remember: false });
     this.tabs.show(this.tabs.requested || TAB_NAMES[0], { remember: false });
     this.byId('add-root').addEventListener('submit', (event) => this.onAddRoot(event));
     this.doc.addEventListener('submit', (event) => { if (this.setup.onSubmit(event.target)) event.preventDefault(); });
@@ -92,13 +98,11 @@ class HubPage {
     }
     this.painter.paint('services', { services: state.services, scanned }, serviceRows);
     this.painter.paint('repos', { projects: state.projects, issues: state.issues, roots: state.roots }, repoRows);
-    this.painter.paint('hygiene', { hygiene: state.hygiene, scanned }, hygieneRows);
     this.painter.paint('changes', { changes: state.changes, scanned }, changeRows);
     this.painter.paint('issues', state.issues, issueRows);
-    this.painter.paint('drift', { drift: state.drift, scanned }, driftRows);
-    this.painter.paint('packages', { drift: state.package_drift, scanned }, packageRows);
-    this.painter.paint('ports', { ports: state.contested_ports, scanned }, portRows);
-    this.painter.paint('tests', state.test_results, testRows);
+    CHECKS.forEach((check) => this.painter.paint(check.id, { report: state[check.state], scanned },
+      (data) => checkNodes(check, data.report, data.scanned)));
+    paintFaultCount(this.byId('checks-count'), counts.attention);
     this.painter.paint('freshness', state.last_checked, freshnessRows);
     this.painter.paint('roots', state.roots, rootRows);
     this.byId('scanned-at').textContent = state.scanned_at ? `Scanned ${formatWhen(state.scanned_at)}` : 'Not scanned yet';
@@ -114,7 +118,11 @@ class HubPage {
     }
     if (target.dataset.tab) {
       event.preventDefault();
-      this.openTab(target.dataset.tab, target.dataset.target);
+      this.openTab(target.dataset.tab, target.dataset.target, target.dataset.view);
+      return;
+    }
+    if (target.dataset.view) {
+      this.views.show(target.dataset.view);
       return;
     }
     const { action, id, path } = target.dataset;
@@ -132,7 +140,8 @@ class HubPage {
   }
 
   // A tab button, a count in the summary, or an empty state's link: show the tab, then its target.
-  openTab(name, targetId) {
+  openTab(name, targetId, view) {
+    if (view) this.views.show(view, { remember: false });
     this.tabs.show(name, { focus: !targetId });
     this.setup.render(this.setup.state);
     const target = targetId && this.byId(targetId);
@@ -191,4 +200,6 @@ class HubPage {
 // The API is built first: it takes the launch token out of the address before the tabs write to it.
 const api = new HubApi(window.location, window.sessionStorage, window.history);
 const browser = { location: window.location, history: window.history, storage: window.localStorage };
-new HubPage(api, document, new TabSet(document, window.location, window.history, TAB_NAMES), browser).start();
+const views = new TabSet(document, window.location, window.history, REPOSITORY_VIEWS, { param: 'view', anchors: OLD_ANCHORS });
+const tabs = new TabSet(document, window.location, window.history, TAB_NAMES).nest('repositories', views);
+new HubPage(api, document, tabs, views, browser).start();

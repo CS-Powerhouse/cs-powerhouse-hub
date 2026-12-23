@@ -16,10 +16,6 @@
    "S603": 1,
    "S607": 1
   },
-  "hub/scan/issues.py": {
-   "S603": 2,
-   "S607": 2
-  },
   "tests/test_gitinfo.py": {
    "S603": 3,
    "S607": 3

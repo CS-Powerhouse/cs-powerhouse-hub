@@ -106,7 +106,8 @@ class ManifestWriter:
             raise DeclareRefused(
                 f"that is not a service: it needs a name, a program, and a port between 1 and {HIGHEST_PORT} if one is given")
         path = repository / Path(*MANIFEST)
-        if path.parent.is_symlink():
+        # Resolved, not `is_symlink()`: a Windows junction is a link that `is_symlink()` answers False for.
+        if not path.parent.resolve().is_relative_to(repository.resolve()):
             raise DeclareRefused(f"{path.parent} is a link to somewhere else, so nothing was written there")
         if path.exists():
             raise DeclareRefused(f"{path} already exists, so it was left alone. Edit it to add this service, then press Scan again")

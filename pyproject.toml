@@ -1,9 +1,9 @@
-# Project metadata and tool configuration. Not yet packaged: there is no build backend
-# or installer (docs/active/public-edition.md, phase 3).
+# Project metadata and tool configuration. There is no build backend: the app is installed from its folder
+# by scripts/install/install.py, not as a Python package.
 
 [project]
 name = "cs-powerhouse-hub"
-version = "0.1.2"
+version = "0.2.0"
 description = "Start and stop the dev services on one Windows machine, and see every git repository's state, in one page."
 requires-python = ">=3.12"
 license = "MIT"

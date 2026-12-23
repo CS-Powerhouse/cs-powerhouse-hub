@@ -21,7 +21,7 @@ Taken with five made-up repositories. The [getting-started guide](docs/guide/get
 
 ![The Services tab: two of three services running, each with its port, status and a Stop or Start button, under a summary of services, repositories and what needs attention](docs/guide/images/overview.png)
 
-![The Repositories tab in the dark theme: five repositories on main or a feature branch, clean or with uncommitted files, in step with, ahead of or behind their remotes](docs/guide/images/dark.png)
+![The Repositories tab in the dark theme: five repositories under column headings, with words only for a feature branch, uncommitted files or commits ahead of or behind a remote](docs/guide/images/dark.png)
 
 ![The setup walkthrough's first look at a folder: five repositories found, each with its branch, uncommitted files and remote state](docs/guide/images/setup-found.png)
 
@@ -35,10 +35,10 @@ Taken with five made-up repositories. The [getting-started guide](docs/guide/get
 | Python 3.12 or later | Runs the app and builds its private environment (`venv` and `pip` come with the python.org installer). | The installer offers `winget install Python.Python.3.12`, or shows the download page. |
 | git | On `PATH`: the scan reads each repository with it, and the install fetches the dependency with it. | The installer offers `winget install Git.Git`, or shows the download page. |
 | `winget` | Optional: only for the installer's offers above (it ships with current Windows 10 and 11). | The installer shows the download pages instead. |
-| `sturdykit` 0.1.0 | The one Python package it needs, pinned in `requirements.txt`, standard library only, MIT licensed. | Installed for you, into the private environment. |
+| `sturdykit` 0.1.1 | The one Python package it needs, pinned in `requirements.txt`, standard library only, MIT licensed. | Installed for you, into the private environment. |
 | GitHub CLI (`gh`) | Optional: only the GitHub issues view, and only when signed in (`gh auth login`). | The rest works without it. |
 | Internet, at install time only | `github.com` (the dependency, through git) and `pypi.org` (pip's build tool). Behind a proxy or firewall, allow both. | The installer stops with a message naming both, and changes nothing. |
-| Port `8765` | On `127.0.0.1` only. `--port N` moves it. Nothing else is opened. | Start says which program holds it. |
+| Port `8765` | On `127.0.0.1` only. `--port N` moves it. Nothing else is opened. | The app says it could not listen on that port, and how to use another. |
 | Node.js | Only to run the page's own tests when changing the code. | Those tests are skipped. |
 
 A service you start from the page needs whatever its own repository's command needs (Node, Python, ...);
@@ -50,10 +50,10 @@ the Hub does not install those.
   start, stop, read its log, and see whether its port is free, held by it, or held by something else.
   A service started here is kept in a Windows job object, so stopping it stops everything it started.
 - **Repositories.** Each scan folder is walked two levels down. Every repository shows its branch,
-  uncommitted files, commits ahead of and behind its remote, and when it last changed.
+  uncommitted files, and commits ahead of and behind its remote.
 - **Repository hygiene.** Merged branches never deleted, a detached HEAD, a stale stash.
 - **What changed.** What moved between the last two scans.
-- **GitHub issues.** Open issues and pull requests for each repository on github.com, refreshed when you ask.
+- **GitHub issues.** Open issues for each repository on github.com, refreshed when you ask.
 - **Doc drift.** A document that links to a file no longer there, points at a section another
   document lost, or has said "not built yet" for over a month.
 - **Package pins that disagree.** One package pinned at different versions across repositories
@@ -79,11 +79,17 @@ Download `cs-powerhouse-hub-<version>-windows.zip` from the [Releases page](http
    through choosing a folder of repositories and starting a first service. Every step after the first
    three can be skipped, and Help on the page reopens the walkthrough.
 
-The GitHub CLI is offered, never required. Run the installer again to upgrade: it replaces the program
-and keeps your data folder. `--target FOLDER` installs elsewhere; `--uninstall` (with
-`python scripts\install\install.py`) removes the program and the shortcut and leaves your data
-folder alone. It needs a connection to the internet to fetch the dependency, from `github.com` and `pypi.org`.
+The GitHub CLI is offered, never required. From a Command Prompt in the extracted folder,
+`"Install CS Powerhouse Hub.cmd" --target FOLDER` installs elsewhere, and
+`"Install CS Powerhouse Hub.cmd" --uninstall` removes the program and the shortcut and leaves your data folder alone.
 `THIRD_PARTY_NOTICES.txt` in the package lists every package it installs and that package's license.
+
+### Upgrading, and going back to an earlier version
+
+Every version stays on the [Releases page](https://github.com/CS-Powerhouse/cs-powerhouse-hub/releases). To move to
+another one, newer or older, close the Hub, download that version's zip, extract it and double-click its installer. It
+replaces the program and keeps your data folder, and there is no need to uninstall first. An older version has none
+of the later fixes, so use one to get past a problem, and [report the problem](https://github.com/CS-Powerhouse/cs-powerhouse-hub/issues/new/choose).
 
 ## Running it
 
@@ -102,9 +108,11 @@ token, only on this machine's own address, which keeps other programs and other 
 does not guard against a program running as you that can read your screen or your browser's memory.
 `--no-token` turns the token off; do that only on a machine nobody else uses.
 
-What it keeps (the scan folders, the last two scans, service logs) is in
-`%LOCALAPPDATA%\CS Powerhouse Hub`, or the folder named by `CSP_HUB_DATA_DIR`. Nothing else on the
-machine is written to, and nothing leaves it except the `gh` call you ask for.
+What it keeps (the scan folders, the last two scans, the last issue counts, which services it started and
+their logs) is in `%LOCALAPPDATA%\CS Powerhouse Hub`, or the folder named by `CSP_HUB_DATA_DIR`. The app writes one
+file anywhere else: a repository's `.claude/launch.json`, when you press the button that shows it to you first.
+The installer adds the program folder and the Start menu entry. The app sends nothing anywhere except the
+`gh` calls you ask for; a service you start does whatever its own command does.
 
 The design-system page (`/design-system`, linked from the page's header) shows every color, size and
 component the page is drawn with. Set `DESIGN_SYSTEM_PAGE=off` to stop serving it and drop the link;
@@ -121,9 +129,16 @@ it is on when unset, and any value other than on/off, true/false, 1/0 or yes/no 
 }
 ```
 
-Name the real program, not `npm run dev`: a service started some other way is recognized as its own
-only when its command line names the declared program or a file path from `runtimeArgs`. `npm` could
-be any npm process, so a service declared through it always reads as "occupied" when it runs.
+Name the real program, not `npm run dev`. A service is recognized when the page started
+the very program that holds its port. Started some other way, or by a script that hands over to another program,
+it is recognized only when the program on its port shows whose it is, by one of these on its command line:
+
+- the repository's own folder;
+- a file path or `app.main:app` style name from `runtimeArgs`;
+- the module after `python -m`, unless many projects start the same one (`flask`, `http.server`, `uvicorn`);
+- the declared program itself, unless it is a general one (`node`, `python`, `npm`).
+
+Otherwise it reads "Port in use by another program", and the Hub will not stop it.
 
 Start runs exactly the command a repository declares, as you. Add only folders whose
 repositories you trust, as you would before running their code yourself.

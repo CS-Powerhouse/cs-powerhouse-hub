@@ -1,9 +1,10 @@
-// Rows for the cross-repository checks: doc drift, package pins, contested ports, test
-// results, and when each answer was last read. Text goes in with textContent only.
+// The cross-repository checks: what each one is, how many faults it holds, and its rows. A check
+// with nothing wrong folds to one line; one with a fault is drawn in full and never folds. Also the
+// rows for when each answer was last read. Text goes in with textContent only.
 
 import { formatWhen } from './dates.js';
 import { element, empty, nameCell, row } from './dom.js';
-import { allClear } from './render.js';
+import { allClear, hygieneRows } from './render.js';
 
 const DRIFT_WORDS = {
   'broken-link': 'Links to a file that is not there',
@@ -49,6 +50,55 @@ export function testRows(results) {
       element('span', 'muted', suite.failures.length ? suite.failures.join(', ') : slowest),
       element('span', 'muted', `ran ${formatWhen(suite.finished_at)}`));
   });
+}
+
+const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+const findings = (report) => report.rows.reduce((sum, entry) => sum + entry.findings.length, 0);
+
+function passingLine({ suites }) {
+  if (!suites.length) return 'no reports yet';
+  const oldest = Math.min(...suites.map((suite) => suite.finished_at).filter(Boolean));
+  const ran = Number.isFinite(oldest) ? `, oldest ran ${formatWhen(oldest)}` : '';
+  return `${plural(suites.length, 'suite', 'suites')} passing${ran}`;
+}
+
+// The Checks tab, in order. `faults` is what the tab and the summary count, so the two cannot differ;
+// `clear` is the folded line of a check that has none.
+export const CHECKS = [
+  { id: 'hygiene', title: 'Repo hygiene', state: 'hygiene', faults: findings, clear: () => 'nothing to report',
+    rows: (report, scanned) => hygieneRows({ hygiene: report, scanned }),
+    hint: 'Work that exists on this machine only, or was left mid-way. A row leaves when the work is pushed or picked up.' },
+  { id: 'drift', title: 'Doc drift', state: 'drift', faults: findings, clear: () => 'no dead links or stale promises',
+    rows: (report, scanned) => driftRows({ drift: report, scanned }),
+    hint: 'Documents that stopped describing the repository: a dead link, a section that moved away, a "not built yet" left standing.' },
+  { id: 'packages', title: 'Package pins that disagree', state: 'package_drift', faults: (report) => report.rows.length,
+    clear: () => 'every package is pinned one way', rows: (report, scanned) => packageRows({ drift: report, scanned }),
+    hint: "One package pinned at different versions in different repositories. Python repositories sharing one interpreter undo each other's installs." },
+  { id: 'ports', title: 'Contested ports', state: 'contested_ports', faults: (report) => report.rows.length,
+    clear: () => 'no port is claimed twice', rows: (report, scanned) => portRows({ ports: report, scanned }),
+    hint: 'Ports more than one declared service would listen on; only one of them can run at a time.' },
+  { id: 'tests', title: 'Test results', state: 'test_results', faults: (report) => report.failing || 0, clear: passingLine,
+    rows: (report) => testRows(report),
+    hint: "Each repository's latest JUnit report. A repository with no report is absent, never counted as passing." },
+];
+
+export function faultCount(state) {
+  return CHECKS.reduce((sum, check) => sum + check.faults(state[check.state]), 0);
+}
+
+// What goes inside one check's section.
+export function checkNodes(check, report, scanned) {
+  const title = element('h2', null, check.title);
+  title.id = `${check.id}-title`;
+  const list = element('div', 'rows');
+  list.append(...check.rows(report, scanned));
+  const body = [element('p', 'hint', check.hint), list];
+  if (check.faults(report)) return [title, ...body];
+  const summary = element('summary');
+  summary.append(title, element('span', 'muted', scanned ? check.clear(report) : 'not checked: nothing scanned yet'));
+  const fold = element('details');
+  fold.append(summary, ...body);
+  return [fold];
 }
 
 export function freshnessRows(sources) {

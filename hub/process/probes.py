@@ -114,7 +114,7 @@ class ProcessProbe:
         return (
             "[Console]::OutputEncoding = [Text.Encoding]::UTF8; "
             "Get-CimInstance Win32_Process" + selector + " | "
-            "Select-Object ProcessId,ParentProcessId,Name,ExecutablePath,CommandLine," + created + " | "
+            "Select-Object ProcessId,ParentProcessId,Name,ExecutablePath,CommandLine,WorkingSetSize," + created + " | "
             "ConvertTo-Json -Compress -Depth 2"
         )
 
@@ -151,6 +151,7 @@ class ProcessProbe:
                 "cmdline": item.get("CommandLine") or "",
                 "created": item.get("Created") or None,
                 "parent": ProcessProbe._as_pid(item.get("ParentProcessId")),
+                "memory": item.get("WorkingSetSize") or 0,
             }
         return described
 
@@ -203,6 +204,11 @@ class ProcessProbe:
         separately would cost another launch.
         """
         return ProcessProbe._query(None)
+
+    @staticmethod
+    def describe_all_if_readable() -> dict[int, dict] | None:
+        """`describe_all`, except that a machine that could not be read is None, not "nothing running"."""
+        return ProcessProbe._query_or_none(None)
 
     @staticmethod
     def children_of(pids: Collection[int]) -> dict[int, dict]:

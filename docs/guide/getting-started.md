@@ -118,7 +118,7 @@ If Start says a program "is not installed or not on PATH", install it or correct
 
 ## 8. Sign in to GitHub (optional)
 
-This step lets the Hub list each repository's open issues and pull requests. Everything else works without it.
+This step lets the Hub list each repository's open issues. Everything else works without it.
 
 The step says whether `gh` is installed and signed in. To sign in, open a Command Prompt and run:
 
@@ -139,33 +139,36 @@ The top of the page answers first: how many services are running, how many repos
 ![The Services tab: two of three services running, each with its port, status and Stop or Start button](images/overview.png)
 
 - **Services**: start, stop and read the log of every declared service.
-- **Repositories**: each repository's branch, uncommitted files, and commits ahead or behind. **Scan again** after you change something. Below it, what changed since the last scan.
-- **Checks**: leftover branches, documents that point at files that are gone, package versions that disagree, and ports claimed twice.
+- **Repositories**: three views. **List** shows each repository's branch, uncommitted files, and commits ahead or behind; a blank cell is the usual state (on the main branch, nothing uncommitted, in step). **Changes** shows what changed since the last scan, and **Issues** the open GitHub issues. **Scan again** after you change something.
+- **Checks**: leftover branches, documents that point at files that are gone, package versions that disagree, and ports claimed twice. A check with nothing wrong is one line you can open; the tab shows how many faults there are.
 - **Folders**: add or remove folders, and see when each answer was last read.
 
-![The Repositories tab: five repositories in mixed states, and what changed since the last scan](images/repositories.png)
+![The Repositories tab: the list of five repositories in mixed states, under column headings](images/repositories.png)
 
 **Help**, at the top of the page, opens the setup walkthrough again.
 
 The page follows your system's light or dark setting, and fits a phone-width window.
 
-![The Services tab at phone width: the summary stacks, and each service shows its status with Stop or Start below its name](images/phone.png)
+![The Services tab at phone width: a compact header and summary, and each service shows its status with Stop or Start below its name](images/phone.png)
 
 ![The Repositories tab in the dark theme](images/dark.png)
 
-## 10. Upgrade
+## 10. Upgrade, or go back to an earlier version
 
-1. Download and extract the new zip.
+1. Download the version you want from the [Releases page](https://github.com/CS-Powerhouse/cs-powerhouse-hub/releases) and extract it.
 2. Close the Hub's console window.
 3. Double-click `Install CS Powerhouse Hub.cmd` in the new folder.
 
-It replaces the program and keeps your folders list and logs. It says `upgraded from <old> to <new>`.
+It replaces the program and keeps your folders list and logs. It says `upgraded from <old> to <new>`,
+or `went back from <new> to <old>`. The installers of 0.1.2 and before say `upgraded` both ways.
+
+An earlier version has none of the later fixes. To return, run the newest installer again.
 
 ## 11. Uninstall
 
 1. Close the Hub's console window. Stop any services you started first, if you want them stopped.
 2. Open a Command Prompt in the extracted download folder.
-3. Run `python scripts\install\install.py --uninstall`
+3. Run `"Install CS Powerhouse Hub.cmd" --uninstall`
 
 It removes the program and the Start menu entry.
 It leaves your folders list and logs in `%LOCALAPPDATA%\CS Powerhouse Hub`. Delete that folder too if you want them gone.

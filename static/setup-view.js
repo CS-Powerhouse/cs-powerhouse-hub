@@ -24,6 +24,13 @@ function sample(text, id) {
   return node;
 }
 
+// Rows inside the list that gives them their columns (app.css).
+function listOf(columns, rows) {
+  const list = element('div', `rows ${columns}`);
+  list.append(...rows);
+  return list;
+}
+
 function stepList(view) {
   const list = element('ol', 'setup-steps');
   view.steps.forEach((step, index) => {
@@ -67,8 +74,8 @@ function found(model) {
     return [empty(`No repositories were found in ${roots.join(', ')}. A repository is a folder with .git in it, at most two folders down. Go back and add the folder that holds them.`)];
   }
   const noun = projects.length === 1 ? 'repository' : 'repositories';
-  return [paragraph(`Found ${projects.length} ${noun}. Each shows its branch, uncommitted files and whether it is in step with its remote.`),
-    ...repoRows({ projects, issues: model.state.issues, roots })];
+  return [paragraph(`Found ${projects.length} ${noun}. A blank cell is the usual state: on the main branch, nothing uncommitted, in step with its remote.`),
+    listOf('rows-repos', repoRows({ projects, issues: model.state.issues, roots }))];
 }
 
 function declarationForm(declaring) {
@@ -115,14 +122,14 @@ function declare(model, ui) {
 function run(model) {
   return [
     paragraph('Press Start on a service. Its status changes to Running within a few seconds; Log shows what it printed; Stop ends it and everything it started.'),
-    ...serviceRows({ services: model.state.services, scanned: model.state.projects.length }),
+    listOf('rows-services', serviceRows({ services: model.state.services, scanned: model.state.projects.length })),
   ];
 }
 
 function github(model) {
   const status = model.github;
   const nodes = [
-    paragraph("The GitHub CLI (`gh`) lets the Hub list each repository's open issues and pull requests. Without it everything else still works."),
+    paragraph("The GitHub CLI (`gh`) lets the Hub list each repository's open issues. Without it everything else still works."),
     paragraph(status ? status.detail : 'Checking for the GitHub CLI...', status && status.signed_in ? '' : 'muted'),
   ];
   if (!status || !status.signed_in) {

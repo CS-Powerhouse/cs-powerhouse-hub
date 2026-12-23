@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -21,6 +22,9 @@ from hub.services.manifest import LaunchManifest
 from hub.state import StateBuilder
 from tests.test_scan import FakeGit, make_repo
 from tests.test_state_and_app import FakeLaunches, FakeProcesses, FakeSockets
+
+if sys.platform == "win32":
+    import _winapi
 
 
 class RepositoryCase(unittest.TestCase):
@@ -114,6 +118,17 @@ class ManifestWriterTests(RepositoryCase):
             ManifestWriter().write(self.repository, self.ENTRY)
         # Then the file is untouched
         self.assertEqual(existing.read_text(encoding="utf-8"), '{"configurations": []}')
+
+    @unittest.skipUnless(sys.platform == "win32", "junctions are a Windows link")
+    def test_a_claude_folder_that_is_a_junction_to_elsewhere_is_refused_and_nothing_is_written_there(self) -> None:
+        # Given a .claude that is a junction to a folder outside the repository
+        elsewhere = self.root / "elsewhere"
+        elsewhere.mkdir()
+        _winapi.CreateJunction(str(elsewhere), str(self.repository / ".claude"))
+        # When a declaration is written, then it is refused and the other folder stays empty
+        with self.assertRaisesRegex(DeclareRefused, "link to somewhere else"):
+            ManifestWriter().write(self.repository, self.ENTRY)
+        self.assertEqual(list(elsewhere.iterdir()), [])
 
     def test_a_declaration_the_scan_would_ignore_is_refused_and_nothing_is_written(self) -> None:
         for entry in ({**self.ENTRY, "name": ""}, {**self.ENTRY, "runtimeExecutable": " "}, {**self.ENTRY, "port": 70000}):

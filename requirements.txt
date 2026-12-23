@@ -3,4 +3,4 @@
 #
 #   python -m pip install -r requirements.txt
 
-sturdykit @ git+https://github.com/CS-Powerhouse/sturdykit@v0.1.0#subdirectory=python   # quiet (windowless subprocesses), atomic_file, loopback
+sturdykit @ git+https://github.com/CS-Powerhouse/sturdykit@v0.1.1#subdirectory=python   # quiet (windowless subprocesses), atomic_file, loopback

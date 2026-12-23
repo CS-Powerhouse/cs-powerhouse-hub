@@ -55,6 +55,7 @@
       <div class="tabs" role="tablist" aria-label="Sample tabs">
         <button type="button" role="tab" aria-selected="true">Chosen</button>
         <button type="button" role="tab" aria-selected="false">Another</button>
+        <button type="button" role="tab" aria-selected="false">With faults <span class="tab-count">2</span></button>
       </div>
 
       <h3>Buttons and a field</h3>
@@ -72,6 +73,22 @@
         <div class="row"><strong class="name">npm x</strong><span class="status status-notice">Notice: npm keeps a copy each</span></div>
         <div class="row"><strong class="name">unit</strong><span class="status status-passed">Passing: 0 of 12 failed</span></div>
       </div>
+
+      <h3>A list with column headings</h3>
+      <p class="hint">A blank cell is the usual state; a row has words only for what is unusual.</p>
+      <div class="rows rows-repos">
+        <div class="row-head"><span>Repository</span><span>Branch</span><span>Uncommitted</span><span>Remote</span></div>
+        <div class="row"><strong class="name">shop</strong><span class="branch"></span><span></span><span></span></div>
+        <div class="row"><strong class="name">blog</strong><span class="branch">drafts</span><span>2 uncommitted</span><span>no remote</span></div>
+      </div>
+
+      <h3>A check with nothing wrong</h3>
+      <section class="check">
+        <details>
+          <summary><h2>Contested ports</h2><span class="muted">no port is claimed twice</span></summary>
+          <p class="hint">A check with a fault is not folded: its heading, hint and rows are always shown.</p>
+        </details>
+      </section>
 
       <h3>Notices and empty states</h3>
       <p class="notice notice-sample">Folder added and scanned.</p>

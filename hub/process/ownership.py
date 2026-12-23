@@ -56,6 +56,16 @@ GENERIC_EXECUTABLES: set[str] = {
     "uv", "uvx", "perl", "go",
 }
 
+# Modules many projects start the same way. `python -m flask run` says which
+# framework is running, never whose app it is, so the module alone must not
+# identify a service: Stop ends whatever this file calls the service's own.
+GENERIC_MODULES: set[str] = {
+    "flask", "django", "uvicorn", "gunicorn", "hypercorn", "daphne", "granian", "waitress",
+    "fastapi", "quart", "sanic", "aiohttp.web", "streamlit", "gradio", "panel", "bokeh",
+    "jupyter", "jupyterlab", "notebook", "mkdocs", "sphinx_autobuild", "tensorboard.main",
+    "http.server", "celery", "pytest", "unittest", "pip", "uv", "poetry", "pipenv", "venv",
+}
+
 # Container engines whose `ps` can be asked which container publishes a host
 # port. A manifest declaring one of these does not start a long-lived process
 # of its own -- see matches_container for why that breaks every other signal.
@@ -136,21 +146,37 @@ class OwnershipResolver:
         cmdline = (process.get("cmdline") or "").lower().replace("\\", "/")
         if not cmdline:
             return False
+        args = [str(item).lower() for item in (service.get("args") or [])]
         distinctive = [
-            token for token in (
-                str(item).lower() for item in (service.get("args") or [])
-            )
+            token for token in args
             if not token.startswith("-")
             and any(mark in token for mark in ".:/\\")
             and not ADDRESS_LIKE.match(token)
         ]
-        if not distinctive:
+        module = OwnershipResolver.declared_module(args)
+        if module in GENERIC_MODULES:
+            distinctive = [token for token in distinctive if token != module]
+            module = None
+        if module and module not in distinctive:
+            # `python -m stream_hub` has no path-like argument, yet the module is
+            # what names the program; it must follow `-m` on the running command line.
+            if not re.search(rf"(^|\s)-m\s+{re.escape(module)}(\s|$)", cmdline.replace('"', "")):
+                return False
+        elif not distinctive:
             return False
         # Compare with separators normalised. A manifest is written with
         # forward slashes and Windows reports the same path back with
         # backslashes, so a literal substring test says "different service"
         # about one process.
         return all(token.replace("\\", "/") in cmdline for token in distinctive)
+
+    @staticmethod
+    def declared_module(args: list[str]) -> str | None:
+        """The module a `-m <module>` manifest starts, or None."""
+        for flag, value in itertools.pairwise(args):
+            if flag == "-m" and value and not value.startswith("-"):
+                return value
+        return None
 
     @staticmethod
     def executable_stem(executable: str | None) -> str:
@@ -205,14 +231,14 @@ class OwnershipResolver:
         bound to the port this service declares, so the port has already
         narrowed the field to one candidate -- which is what makes a name
         enough evidence. It is not enough for a runtime: a manifest declaring
-        ``node`` would claim any node process on its port, so those are refused
-        here and left to ``matches_command``, which reads the arguments that do
+        ``node`` would claim any node process on its port, and one declaring
+        ``uvicorn`` any project's uvicorn, so those are refused here and left to ``matches_command``, which reads the arguments that do
         distinguish them.
         """
         if not process or not service:
             return False
         stem = OwnershipResolver.executable_stem(service.get("executable"))
-        if not stem or stem in GENERIC_EXECUTABLES:
+        if not stem or stem in GENERIC_EXECUTABLES | GENERIC_MODULES:
             return False
         text = f"{process.get('exe', '')} {process.get('cmdline', '')}".lower().replace("\\", "/")
         # A path segment or a bare word, never an incidental substring:

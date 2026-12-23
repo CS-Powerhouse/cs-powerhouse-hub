@@ -18,7 +18,7 @@ at the machine's ports; the page paints it. Buttons go the other way, as `POST /
 | `hub/data/` | The documents kept in the data folder, each written whole so a crash leaves the previous copy. |
 | `hub/scan/` | Finding repositories and reading them: git state, hygiene, documents that drifted, GitHub issue counts, what changed between scans. |
 | `hub/services/` | Reading a repository's `.claude/launch.json`, writing its first one, and asking the GitHub CLI. |
-| `hub/process/` | Starting, stopping and recognising the services: job objects, sockets, process ownership, logs. |
+| `hub/process/` | Starting, stopping and recognizing the services: job objects, sockets, process ownership, logs. |
 | `hub/checks/` | Checks across repositories: package pins, contested ports, test reports, when each answer was read. |
 | `static/` | The page: `dom.js` builds elements, `render.js` and `checks.js` turn state into rows, `app.js` wires them to the API. |
 
@@ -40,6 +40,7 @@ The page's JavaScript tests need Node.js; without it they are skipped, and the t
 adds the pinned linter (`ruff`) and, for the release checks that are not part of the download, `playwright`.
 
 ```
+python -m pip install -r requirements-dev.txt   # once: the app's dependency and the two tools
 python -m unittest discover -s tests            # the Python tests, and the page's JavaScript tests under node
 python scripts/quality/code_quality_ratchet.py  # lint findings and file sizes may only go down
 git config core.hooksPath .githooks             # once per clone: runs both before every commit

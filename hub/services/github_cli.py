@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from sturdykit.quiet import NO_WINDOW
+from sturdykit import quiet
 
 _TIMEOUT_SECONDS = 15
 Runner = Callable[..., Any]
@@ -30,7 +30,7 @@ class GitHubCliStatus:
 class GitHubCli:
     """Asks the local `gh` program about itself; both the finder and the runner can be replaced by a test."""
 
-    def __init__(self, which: Callable[[str], str | None] = shutil.which, run: Runner = subprocess.run) -> None:
+    def __init__(self, which: Callable[[str], str | None] = shutil.which, run: Runner = quiet.run) -> None:
         self._which = which
         self._run = run
 
@@ -38,8 +38,7 @@ class GitHubCli:
         if not self._which("gh"):
             return GitHubCliStatus(False, False, "The GitHub CLI (gh) is not installed. Get it from https://cli.github.com/")
         try:
-            result = self._run(["gh", "auth", "status"], capture_output=True, text=True, timeout=_TIMEOUT_SECONDS,
-                               encoding="utf-8", errors="replace", creationflags=NO_WINDOW, check=False)
+            result = self._run(["gh", "auth", "status"], capture_output=True, text=True, timeout=_TIMEOUT_SECONDS)
         except (OSError, subprocess.SubprocessError) as error:
             return GitHubCliStatus(True, False, f"gh is installed but could not be asked ({type(error).__name__})")
         if result.returncode == 0:

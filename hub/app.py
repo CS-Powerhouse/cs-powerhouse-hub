@@ -125,7 +125,7 @@ class HubApp:
         return self._github.status().as_dict()
 
     def refresh_issues(self) -> dict[str, Any]:
-        """Ask GitHub, through `gh`, for each scanned repository's open issues and pull requests.
+        """Ask GitHub, through `gh`, for each scanned repository's open issues.
 
         The state comes back with `issue_refresh`: how many repositories were asked and which
         failed and why, so the page never reports "read" when `gh` is missing or signed out.

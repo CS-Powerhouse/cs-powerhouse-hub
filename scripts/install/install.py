@@ -5,8 +5,8 @@ r"""Install CS Powerhouse Hub for the current Windows user, from the folder this
     python scripts\install\install.py --uninstall        remove the program (the data folder stays)
 
 `Install CS Powerhouse Hub.cmd` runs `bootstrap.ps1` first, which makes sure Python and git are there and
-then runs this. Running this again is the upgrade: it replaces the program and its environment and keeps
-the data folder.
+then runs this. Running this from another version's package moves to that version, newer or older: it
+replaces the program and its environment and keeps the data folder.
 
 It builds the program and its private Python environment (installing `requirements.txt` into it) in a
 temporary folder beside the install, and replaces the installed copy only when that succeeded, so an
@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -335,11 +336,25 @@ def _parse(argv: list[str]) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def _change(before: str, version: str) -> str:
+    """What an install over an earlier one did, from the two version numbers."""
+    if version == before:
+        return f"{version} reinstalled"
+    if _release_order(version) < _release_order(before):
+        return f"went back from {before} to {version}"
+    return f"upgraded from {before} to {version}"
+
+
+def _release_order(version: str) -> tuple[int, ...]:
+    """The numbers in a version, in order: `0.1.10` comes after `0.1.9`, and `0.1.2.post1` after `0.1.2`."""
+    return tuple(int(number) for number in re.findall(r"\d+", version))
+
+
 def _say_installed(installer: Installer, before: str | None) -> None:
     installation = installer.installation
     version = installation.version or "unknown version"
     if before:
-        print(f"{PRODUCT_NAME} upgraded from {before} to {version}. Your data folder, {installer.data_dir}, was kept.")
+        print(f"{PRODUCT_NAME} {_change(before, version)}. Your data folder, {installer.data_dir}, was kept.")
     else:
         print(f"{PRODUCT_NAME} {version} installed in {installation.target}. Its data folder is {installer.data_dir}.")
     print(f"Start menu: search for {PRODUCT_NAME}. Or double-click: {installation.launcher}")

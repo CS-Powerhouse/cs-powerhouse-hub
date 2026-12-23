@@ -9,10 +9,12 @@
   <script type="module" src="/static/app.js"></script>
 </head>
 <body>
-  <header class="masthead">
+  <header class="masthead masthead-home">
     <h1 class="wordmark">CS Powerhouse <span class="brand">Hub</span> <span class="version" id="version"></span></h1>
-    <p class="lede">Start and stop the dev services on this machine, and see every git repository's state, in one page.</p>
-    <p class="standalone">Works on its own: it does not need CS Powerhouse or any other app installed.</p>
+    <div class="about">
+      <p class="lede">Start and stop the dev services on this machine, and see every git repository's state, in one page.</p>
+      <p class="standalone">Works on its own: it does not need CS Powerhouse or any other app installed.</p>
+    </div>
     <nav class="standalone" aria-label="Pages">
       <a href="?setup=welcome" id="help" data-action="setup-go" data-step="welcome" title="Walk through setting up again">Help</a>
       <a href="/design-system" data-design-system-entry>Design system</a>
@@ -30,7 +32,7 @@
   <div class="tabs" id="tablist" role="tablist" aria-label="Sections">
     <button type="button" role="tab" id="tab-services" data-tab="services" aria-controls="panel-services" aria-selected="true">Services</button>
     <button type="button" role="tab" id="tab-repositories" data-tab="repositories" aria-controls="panel-repositories" aria-selected="false" tabindex="-1">Repositories</button>
-    <button type="button" role="tab" id="tab-checks" data-tab="checks" aria-controls="panel-checks" aria-selected="false" tabindex="-1">Checks</button>
+    <button type="button" role="tab" id="tab-checks" data-tab="checks" aria-controls="panel-checks" aria-selected="false" tabindex="-1">Checks <span id="checks-count" class="tab-count" hidden></span></button>
     <button type="button" role="tab" id="tab-folders" data-tab="folders" aria-controls="panel-folders" aria-selected="false" tabindex="-1">Folders</button>
   </div>
 
@@ -39,7 +41,7 @@
       <section aria-labelledby="services-title">
         <h2 id="services-title">Services</h2>
         <p class="hint">Each repository's <code>.claude/launch.json</code> declares what it can run.</p>
-        <div id="services" class="rows"></div>
+        <div id="services" class="rows rows-services"></div>
       </section>
 
       <section aria-labelledby="log-title" id="log-section" hidden>
@@ -50,58 +52,39 @@
     </div>
 
     <div class="panel" role="tabpanel" id="panel-repositories" aria-labelledby="tab-repositories" hidden>
-      <section aria-labelledby="repos-title">
-        <h2 id="repos-title">Repositories</h2>
-        <div class="toolbar">
-          <button type="button" id="scan">Scan again</button>
-          <button type="button" id="refresh-issues">Refresh GitHub issues</button>
-          <span id="scanned-at" class="muted"></span>
-        </div>
-        <div id="repos" class="rows"></div>
-      </section>
+      <div class="toolbar">
+        <button type="button" id="scan">Scan again</button>
+        <button type="button" id="refresh-issues">Refresh GitHub issues</button>
+        <span id="scanned-at" class="muted"></span>
+      </div>
+      <div class="tabs" id="repo-views" role="tablist" aria-label="Repository views">
+        <button type="button" role="tab" id="tab-list" data-view="list" aria-controls="panel-list" aria-selected="true">List</button>
+        <button type="button" role="tab" id="tab-changes" data-view="changes" aria-controls="panel-changes" aria-selected="false" tabindex="-1">Changes</button>
+        <button type="button" role="tab" id="tab-issues" data-view="issues" aria-controls="panel-issues" aria-selected="false" tabindex="-1">Issues</button>
+      </div>
 
-      <section aria-labelledby="changes-title">
-        <h2 id="changes-title">What changed since the last scan</h2>
+      <div role="tabpanel" id="panel-list" aria-labelledby="tab-list">
+        <p class="hint">A row shows only what is unusual. Blank means main, nothing uncommitted, in step, no open issues.</p>
+        <div id="repos" class="rows rows-repos"></div>
+      </div>
+
+      <div role="tabpanel" id="panel-changes" aria-labelledby="tab-changes" hidden>
+        <p class="hint">What changed since the scan before this one.</p>
         <div id="changes" class="rows"></div>
-      </section>
+      </div>
 
-      <section aria-labelledby="issues-title">
-        <h2 id="issues-title">Open GitHub issues</h2>
-        <p class="hint">Read with the GitHub CLI (<code>gh</code>) when you press Refresh; nothing else leaves this machine.</p>
+      <div role="tabpanel" id="panel-issues" aria-labelledby="tab-issues" hidden>
+        <p class="hint">Open issues, read with the GitHub CLI (<code>gh</code>) when you press Refresh; nothing else leaves this machine.</p>
         <div id="issues" class="rows"></div>
-      </section>
+      </div>
     </div>
 
     <div class="panel" role="tabpanel" id="panel-checks" aria-labelledby="tab-checks" hidden>
-      <section aria-labelledby="hygiene-title">
-        <h2 id="hygiene-title">Repo hygiene</h2>
-        <p class="hint">Work that exists on this machine only, or was left mid-way. A row leaves when the work is pushed or picked up.</p>
-        <div id="hygiene" class="rows"></div>
-      </section>
-
-      <section aria-labelledby="drift-title">
-        <h2 id="drift-title">Doc drift</h2>
-        <p class="hint">Documents that stopped describing the repository: a dead link, a section that moved away, a "not built yet" left standing.</p>
-        <div id="drift" class="rows"></div>
-      </section>
-
-      <section aria-labelledby="packages-title">
-        <h2 id="packages-title">Package pins that disagree</h2>
-        <p class="hint">One package pinned at different versions in different repositories. Python repositories sharing one interpreter undo each other's installs.</p>
-        <div id="packages" class="rows"></div>
-      </section>
-
-      <section aria-labelledby="ports-title">
-        <h2 id="ports-title">Contested ports</h2>
-        <p class="hint">Ports more than one declared service would listen on; only one of them can run at a time.</p>
-        <div id="ports" class="rows"></div>
-      </section>
-
-      <section aria-labelledby="tests-title">
-        <h2 id="tests-title">Test results</h2>
-        <p class="hint">Each repository's latest JUnit report. A repository with no report is absent, never counted as passing.</p>
-        <div id="tests" class="rows"></div>
-      </section>
+      <section id="hygiene" class="check" aria-labelledby="hygiene-title"></section>
+      <section id="drift" class="check" aria-labelledby="drift-title"></section>
+      <section id="packages" class="check" aria-labelledby="packages-title"></section>
+      <section id="ports" class="check" aria-labelledby="ports-title"></section>
+      <section id="tests" class="check" aria-labelledby="tests-title"></section>
     </div>
 
     <div class="panel" role="tabpanel" id="panel-folders" aria-labelledby="tab-folders" hidden>

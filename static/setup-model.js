@@ -18,7 +18,7 @@ const STEPS = {
   github: {
     title: 'Sign in to GitHub',
     optional: true,
-    adds: "Each repository's open issues and pull requests, beside its row on the Repositories tab.",
+    adds: "Each repository's open issues, beside its row on the Repositories tab.",
   },
 };
 

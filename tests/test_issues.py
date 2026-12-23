@@ -138,7 +138,7 @@ class QueryShapeTests(unittest.TestCase):
         """`open_issues_count` from the repo API counts PRs as issues, which is
         the field most code reaches for and it is wrong for this."""
         completed = mock.Mock(returncode=0, stdout='[{"number": 1}]', stderr="")
-        with mock.patch.object(issues.subprocess, "run", return_value=completed) as run:
+        with mock.patch.object(issues.quiet, "run", return_value=completed) as run:
             rows, error = issues._list("a/b", "issue", ("number",))
         self.assertEqual((rows, error), ([{"number": 1}], None))
         argv = run.call_args[0][0]
@@ -150,7 +150,7 @@ class QueryShapeTests(unittest.TestCase):
         refresh asked for nearly twice that -- which is why a third of the
         repos came back rate-limited every pass. Nothing here may go back."""
         completed = mock.Mock(returncode=0, stdout="[]", stderr="")
-        with mock.patch.object(issues.subprocess, "run", return_value=completed) as run:
+        with mock.patch.object(issues.quiet, "run", return_value=completed) as run:
             issues._counts("a/b")
         for call in run.call_args_list:
             argv = " ".join(call[0][0])
@@ -158,7 +158,7 @@ class QueryShapeTests(unittest.TestCase):
             self.assertNotIn("is:open", argv)
 
     def test_a_missing_gh_is_reported_rather_than_raised(self):
-        with mock.patch.object(issues.subprocess, "run", side_effect=OSError):
+        with mock.patch.object(issues.quiet, "run", side_effect=OSError):
             self.assertEqual(issues._list("a/b", "issue", ("number",)),
                              (None, "gh unavailable"))
 
@@ -294,7 +294,7 @@ class PullRequestCounts(unittest.TestCase):
     def test_issues_and_pull_requests_are_asked_for_separately(self):
         completed = mock.Mock(returncode=0, stdout='[{"number": 1}, {"number": 2}]',
                               stderr="")
-        with mock.patch.object(issues.subprocess, "run", return_value=completed) as run:
+        with mock.patch.object(issues.quiet, "run", return_value=completed) as run:
             result = issues._counts("a/b")
         self.assertEqual(result["open"], 2)
         self.assertEqual(result["prs"], 2)

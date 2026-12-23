@@ -1,7 +1,10 @@
 // Turns the state document into rows. Text goes in with textContent only, and a link is
 // made only for an http or https address, so nothing a repository says can run as script.
 
-import { button, element, empty, nameCell, row, safeLink, tabLink, withCode } from './dom.js';
+import { button, element, empty, headRow, nameCell, row, safeLink, tabLink, withCode } from './dom.js';
+
+// A repository on one of these says nothing about its branch: it is where one is expected to be.
+const MAIN_BRANCHES = new Set(['main', 'master', 'trunk', 'develop']);
 
 const STATE_WORDS = {
   running: 'Running',
@@ -29,7 +32,7 @@ export function serviceRows({ services, scanned }) {
   if (!services.length) return [empty('No services declared yet. A repository declares what it can run in .claude/launch.json: a name, a '
     + 'runtimeExecutable, its runtimeArgs and a port. Add one (the README shows the format), then press Scan again '
     + 'on the Repositories tab.')];
-  return services.map((service) => {
+  const rows = services.map((service) => {
     const state = service.state || 'unknown';
     const status = element('span', `status status-${state}`, STATE_WORDS[state] || state);
     const actions = element('span', 'actions');
@@ -42,51 +45,59 @@ export function serviceRows({ services, scanned }) {
     const where = service.port ? safeLink(service.url, `port ${service.port}`) : element('span', 'muted', 'no port');
     return row(name, where, status, actions);
   });
+  return [headRow('Service', 'Port', 'Status', ''), ...rows];
 }
 
+// Blank when there is nothing to say: no open issue.
 function issueCell(counts) {
   if (!counts) return element('span', 'muted', 'not on GitHub');
   if (counts.open !== null && counts.open !== undefined) {
-    return safeLink(counts.url, `${counts.open} open issue${counts.open === 1 ? '' : 's'}`);
+    return counts.open ? safeLink(counts.url, `${counts.open} open issue${counts.open === 1 ? '' : 's'}`) : element('span');
   }
   if (counts.error) return element('span', 'status status-failure', `issues not read: ${counts.error}`);
   return element('span', 'muted', 'issues not read yet');
 }
 
-// When no repository is on GitHub, every row would end in the same "not on GitHub"; the list says it once
-// at its top instead (DESIGN_SYSTEM.md, "Say a thing once"). Any repository on GitHub brings the column back.
+const wasRead = (counts) => Boolean(counts && (counts.error || Number.isInteger(counts.open)));
+
+// What the list says once, above its rows, in place of the same words on every row: no repository
+// is on GitHub, or no issue has been read. Either drops the column.
+function githubNote(projects, counts) {
+  if (projects.every((project) => !counts[project.id])) {
+    return projects.length === 1 ? 'This repository is not on GitHub.' : `None of these ${projects.length} repositories is on GitHub.`;
+  }
+  if (!projects.some((project) => wasRead(counts[project.id]))) return 'GitHub issues have not been read yet: press Refresh GitHub issues.';
+  return null;
+}
+
+// A row shows only what is unusual: a cell is blank on the main branch, with nothing uncommitted and
+// in step with the remote.
+function repoRow(project, githubCells) {
+  if (project.scan_error) return row(nameCell(project.name), element('span', 'status status-failure wide', project.scan_error));
+  const git = project.git || {};
+  // Git refused the repository: say why, across the columns, so no blank cell claims a tree or remote that was never read.
+  if (git.unreadable) return row(nameCell(project.name), element('span', 'status status-failure wide', `${git.branch}: ${git.unreadable}`), ...githubCells);
+  const branch = MAIN_BRANCHES.has(git.branch) ? '' : git.branch || 'no branch';
+  const tree = git.dirty ? `${git.dirty} uncommitted` : '';
+  // "In step" is a claim about a remote; a repository with none has nothing to be in step with.
+  const drift = [git.ahead && `${git.ahead} ahead`, git.behind && `${git.behind} behind`].filter(Boolean).join(', ');
+  const sync = drift || (git.remote ? '' : 'no remote');
+  return row(nameCell(project.name), element('span', 'branch', branch), element('span', null, tree),
+    element('span', null, sync), ...githubCells);
+}
+
 export function repoRows({ projects, issues, roots }) {
   if (!roots.length) return [nothingScanned()];
   if (!projects.length) return [empty('No repositories found in these folders. A repository is a folder with .git, at most two folders down.')];
   const counts = issues.projects || {};
-  const noneOnGitHub = projects.every((project) => !counts[project.id]);
-  const github = (project) => (noneOnGitHub ? [] : [issueCell(counts[project.id])]);
-  const rows = projects.map((project) => {
-    if (project.scan_error) {
-      return row(nameCell(project.name), element('span', 'status status-failure', project.scan_error));
-    }
-    const git = project.git || {};
-    if (git.unreadable) return unreadableRow(project, git, github(project));
-    const tree = git.dirty ? `${git.dirty} uncommitted` : 'clean';
-    // "In step" is a claim about a remote; a repository with none has nothing to be in step with.
-    const sync = git.ahead || git.behind ? `${git.ahead || 0} ahead, ${git.behind || 0} behind`
-      : (git.remote ? 'in step' : 'no remote');
-    return row(nameCell(project.name), element('span', null, git.branch || 'no branch'),
-      element('span', null, tree), element('span', null, sync), ...github(project));
-  });
-  if (!noneOnGitHub) return rows;
-  const note = projects.length === 1 ? 'This repository is not on GitHub.' : `None of these ${projects.length} repositories is on GitHub.`;
-  return [element('p', 'hint', note), ...rows];
-}
-
-// Git refused the repository: say why, and claim nothing about a tree or remote that was never read.
-function unreadableRow(project, git, githubCells) {
-  return row(nameCell(project.name), element('span', 'status status-failure', `${git.branch}: ${git.unreadable}`),
-    element('span', null, 'not read'), element('span', null, 'not read'), ...githubCells);
+  const note = githubNote(projects, counts);
+  const rows = projects.map((project) => repoRow(project, note ? [] : [issueCell(counts[project.id])]));
+  const head = headRow('Repository', 'Branch', 'Uncommitted', 'Remote', ...(note ? [] : ['GitHub issues']));
+  return [...(note ? [element('p', 'hint', note)] : []), head, ...rows];
 }
 
 export function hygieneRows({ hygiene, scanned }) {
-  if (!hygiene.rows.length) return allClear(scanned, 'Nothing to report: every repository is pushed, committed and on its main branch.');
+  if (!hygiene.rows.length) return allClear(scanned, 'Nothing to report: every repository has a remote, and none has sat for two weeks with work left mid-way.');
   return hygiene.rows.flatMap((entry) => entry.findings.map((finding) =>
     row(nameCell(entry.name), withCode(finding.detail), withCode(finding.why, 'muted'))));
 }
@@ -101,11 +112,26 @@ export function changeRows({ changes, scanned }) {
   return rows.length ? rows : [empty('Nothing changed since the scan before this one.')];
 }
 
+const slugCell = (repo) => element('span', 'muted', repo.slug);
+
+// A repository that could not be read is named first, with why, so its missing issues are never taken for none.
+// Its issues from an earlier read, if any, stay listed.
 export function issueRows(issues) {
-  const items = (issues.repos_list || []).flatMap((repo) => (repo.items || []).map((item) => ({ repo, item })));
-  if (!items.length) return [empty('No open issues read. Press "Refresh GitHub issues" to read them with gh.')];
-  return items.map(({ repo, item }) =>
-    row(element('span', 'muted', repo.slug), safeLink(item.url, `#${item.number} ${item.title}`)));
+  const repos = issues.repos_list || [];
+  const failed = repos.filter((repo) => repo.error)
+    .map((repo) => row(slugCell(repo), element('span', 'status status-failure', `issues not read: ${repo.error}`)));
+  const items = repos.flatMap((repo) => (repo.items || []).map((item) =>
+    row(slugCell(repo), safeLink(item.url, `#${item.number} ${item.title}`))));
+  return [...failed, ...issueNotes(repos, items.length), ...items];
+}
+
+// What the rows cannot say: why there are none, or that some repositories have not been asked yet.
+function issueNotes(repos, listed) {
+  if (!repos.length) return [empty('No scanned repository is on GitHub.')];
+  const unread = repos.filter((repo) => !wasRead(repo)).length;
+  if (unread === repos.length) return [empty('GitHub issues have not been read yet: press Refresh GitHub issues.')];
+  if (unread) return [empty(`Not read yet: ${unread} of ${repos.length} repositories. Press Refresh GitHub issues.`)];
+  return listed || repos.some((repo) => repo.error) ? [] : [empty('No open issues.')];
 }
 
 export function rootRows(roots) {

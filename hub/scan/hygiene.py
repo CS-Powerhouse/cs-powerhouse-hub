@@ -10,9 +10,7 @@ the afternoon is a session in progress, not a problem, and a panel that says so
 every day is a panel nobody reads by Friday. So every git finding here except
 one is gated on the repository having gone **quiet**: uncommitted or unpushed
 work is only a finding once nothing has touched the project for
-`QUIET_DAYS`. That is the same fourteen-day boundary `DESIGN_SYSTEM.md` already
-uses to call a project active, reused rather than invented so the two views
-agree about what "recent" means.
+`QUIET_DAYS`, two weeks without a change.
 
 The exception is having no remote at all, which is a standing property of a
 repository rather than a moment in one, and is worth stating whenever it is
@@ -34,16 +32,14 @@ from hub.identity import FLAGS_MISSING_WORKTREE_IGNORE
 from hub.scan.gitinfo import DETACHED
 
 #: How long a project must go untouched before its unfinished state stops being
-#: "in progress" and starts being "forgotten". Matches the active/idle boundary
-#: in DESIGN_SYSTEM.md.
+#: "in progress" and starts being "forgotten".
 QUIET_DAYS = 14
 
 #: Branch names treated as a project's trunk. Anything else checked out and
 #: left is usually a branch someone forgot to come back from.
 TRUNK_BRANCHES = {"main", "master", "trunk", "develop"}
 
-#: PRACTICES.md ("Script placement") requires an index beside the scripts, one row per script,
-#: updated in the same change that adds one. A `scripts/` directory with no
+#: Scripts are expected to have an index beside them, one row per script. A `scripts/` directory with no
 #: README is the one placement rule that can be checked without guessing at
 #: what counts as a script -- see the note in `HygieneDetector`.
 SCRIPTS_DIRECTORY = "scripts"
@@ -54,8 +50,8 @@ SCRIPTS_INDEX = "README.md"
 #: gitlink. Checked in `.gitignore` specifically, not with `git check-ignore`:
 #: the point is whether the rule *travels with a clone*, and check-ignore
 #: happily reports a match from `.git/info/exclude` or a global excludes file,
-#: neither of which does. Every repository on this drive looked protected by
-#: that measure and none was.
+#: neither of which does. A repository can look protected by
+#: that measure and not be.
 WORKTREE_IGNORE = ".claude/worktrees"
 
 #: Rules that keep worktrees out of the index, once a leading `/` or `**/` and
@@ -85,7 +81,7 @@ class HygieneDetector:
     """The filesystem half: what a project's own layout says about it.
 
     Two checks. The tempting third -- an executable script left in the project
-    root, which PRACTICES.md forbids -- cannot be done mechanically without a
+    root -- cannot be done mechanically without a
     pile of false positives: `manage.py`, `setup.py`, `conftest.py`,
     `server.py` and every `run.bat` are legitimate roots, and a Python
     package's root modules are not scripts at all. Guessing would fill this

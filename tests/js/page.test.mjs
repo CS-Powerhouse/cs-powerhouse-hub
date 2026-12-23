@@ -10,12 +10,17 @@ const { SectionPainter } = await import('../../static/painter.js');
 const { LogView } = await import('../../static/logview.js');
 const { formatWhen } = await import('../../static/dates.js');
 const { issueRefreshNotice } = await import('../../static/notices.js');
-const { hygieneRows, repoRows, serviceRows } = await import('../../static/render.js');
-const { driftRows, testRows } = await import('../../static/checks.js');
-const { answerText, bandItems, bandNodes, summarize } = await import('../../static/summary.js');
+const { hygieneRows, issueRows, repoRows, serviceRows } = await import('../../static/render.js');
+const { CHECKS, checkNodes, driftRows, testRows } = await import('../../static/checks.js');
+const { answerText, bandItems, bandNodes, paintFaultCount, summarize } = await import('../../static/summary.js');
 const { TabSet } = await import('../../static/tabs.js');
 const { PendingKeys } = await import('../../static/pending.js');
 const { ApiError, HubApi } = await import('../../static/api.js');
+
+// The rows of a drawn list, without its column names and notes, and the names themselves.
+const bodyRows = (nodes) => nodes.filter((node) => node.className === 'row');
+const columns = (nodes) => nodes.find((node) => node.className === 'row-head')?.children.map((cell) => cell.textContent);
+const cells = (rowNode) => rowNode.children.map((cell) => cell.textContent);
 
 test('a refresh with unchanged data leaves the section, and the button holding focus, in place', () => {
   const doc = new FakeDocument(['services']);
@@ -102,7 +107,7 @@ test('a repository the scan could not read shows why; one whose issues failed sh
     { id: 'app', name: 'app', git: { branch: 'main' } },
   ];
   const issues = { projects: { app: { open: null, error: 'gh unavailable', url: 'https://github.com/o/app/issues' } } };
-  const rows = repoRows({ projects, issues, roots: ['C:\\code'] }).map((node) => node.textContent);
+  const rows = bodyRows(repoRows({ projects, issues, roots: ['C:\\code'] })).map((node) => node.textContent);
   assert.match(rows[0], /could not be read/);
   assert.match(rows[1], /issues not read: gh unavailable/);
 });
@@ -111,9 +116,11 @@ test('when no repository is on GitHub the list says so once at its top, not on e
   // Given two repositories, neither with a GitHub remote
   const projects = ['shop', 'blog'].map((id) => ({ id, name: id, git: { branch: 'main', remote: null } }));
   // When the list is drawn
-  const [first, ...rows] = repoRows({ projects, issues: {}, roots: ['C:\\code'] });
-  // Then one line above the rows says it, and no row repeats it
-  assert.equal(first.textContent, 'None of these 2 repositories is on GitHub.');
+  const drawn = repoRows({ projects, issues: {}, roots: ['C:\\code'] });
+  const rows = bodyRows(drawn);
+  // Then one line above the rows says it, there is no GitHub column, and no row repeats it
+  assert.equal(drawn[0].textContent, 'None of these 2 repositories is on GitHub.');
+  assert.deepEqual(columns(drawn), ['Repository', 'Branch', 'Uncommitted', 'Remote']);
   assert.equal(rows.length, 2);
   rows.forEach((rowNode) => assert.doesNotMatch(rowNode.textContent, /GitHub/));
 });
@@ -121,7 +128,7 @@ test('when no repository is on GitHub the list says so once at its top, not on e
 test('when some repositories are on GitHub and some are not, each row keeps its own GitHub state', () => {
   const projects = ['shop', 'blog'].map((id) => ({ id, name: id, git: { branch: 'main' } }));
   const issues = { projects: { shop: { open: 2, url: 'https://github.com/o/shop/issues' } } };
-  const rows = repoRows({ projects, issues, roots: ['C:\\code'] }).map((node) => node.textContent);
+  const rows = bodyRows(repoRows({ projects, issues, roots: ['C:\\code'] })).map((node) => node.textContent);
   assert.equal(rows.length, 2);
   assert.match(rows[0], /2 open issues/);
   assert.match(rows[1], /not on GitHub/);
@@ -132,16 +139,93 @@ test('the test-report hint keeps the backslashes of the folder it names', () => 
   assert.match(hint.textContent, /C:\\data\\test-results\\<repository>\\<suite>\.xml/);
 });
 
-test('a repository with no remote says so instead of "in step"', () => {
+test('the repository list names its columns', () => {
+  const projects = [{ id: 'app', name: 'app', git: { branch: 'main' } }];
+  const issues = { projects: { app: { open: 1, url: 'https://github.com/o/app/issues' } } };
+  assert.deepEqual(columns(repoRows({ projects, issues, roots: ['C:\\code'] })),
+    ['Repository', 'Branch', 'Uncommitted', 'Remote', 'GitHub issues']);
+});
+
+test('a repository in its usual state shows its name and blank cells; only what is unusual has words', () => {
+  // Given one repository with nothing to report and one with everything to report
   const projects = [
-    { id: 'solo', name: 'solo', git: { branch: 'main', remote: null, ahead: 0, behind: 0 } },
-    { id: 'shared', name: 'shared', git: { branch: 'main', remote: 'https://github.com/o/shared', ahead: 0, behind: 0 } },
+    { id: 'tidy', name: 'tidy', git: { branch: 'main', remote: 'https://github.com/o/tidy', dirty: 0, ahead: 0, behind: 0 } },
+    { id: 'busy', name: 'busy', git: { branch: 'spike', remote: 'https://github.com/o/busy', dirty: 3, ahead: 1, behind: 2 } },
   ];
-  const [solo, shared] = repoRows({ projects, issues: {}, roots: ['C:\code'] }).filter((node) => node.className === 'row')
-    .map((node) => node.textContent);
-  assert.match(solo, /no remote/);
-  assert.doesNotMatch(solo, /in step/);
-  assert.match(shared, /in step/);
+  const issues = { projects: { tidy: { open: 0, url: 'https://github.com/o/tidy/issues' }, busy: { open: 1, url: 'https://github.com/o/busy/issues' } } };
+  // When the list is drawn
+  const [tidy, busy] = bodyRows(repoRows({ projects, issues, roots: ['C:\\code'] }));
+  // Then the first says only its name, and the second says each thing under its column
+  assert.deepEqual(cells(tidy), ['tidy', '', '', '', '']);
+  assert.deepEqual(cells(busy), ['busy', 'spike', '3 uncommitted', '1 ahead, 2 behind', '1 open issue']);
+});
+
+test('only the side of the remote that has drifted is named', () => {
+  const git = { branch: 'main', remote: 'https://github.com/o/r', dirty: 0 };
+  const projects = [{ id: 'ahead', name: 'ahead', git: { ...git, ahead: 2, behind: 0 } },
+    { id: 'behind', name: 'behind', git: { ...git, ahead: 0, behind: 1 } }];
+  const [first, second] = bodyRows(repoRows({ projects, issues: {}, roots: ['C:\\code'] }));
+  assert.equal(cells(first)[3], '2 ahead');
+  assert.equal(cells(second)[3], '1 behind');
+});
+
+test('a repository with no remote says so, so a blank remote cell means in step', () => {
+  const projects = [{ id: 'solo', name: 'solo', git: { branch: 'main', remote: null, ahead: 0, behind: 0 } }];
+  const [solo] = bodyRows(repoRows({ projects, issues: {}, roots: ['C:\\code'] }));
+  assert.equal(cells(solo)[3], 'no remote');
+});
+
+test('before any GitHub issue is read, the list says so once and draws no issue column', () => {
+  // Given repositories that are on GitHub, with nothing read yet
+  const projects = ['shop', 'blog'].map((id) => ({ id, name: id, git: { branch: 'main' } }));
+  const issues = { projects: { shop: { open: null, url: 'u' }, blog: { open: null, url: 'u' } } };
+  const drawn = repoRows({ projects, issues, roots: ['C:\\code'] });
+  assert.match(drawn[0].textContent, /press Refresh GitHub issues/);
+  assert.equal(columns(drawn).includes('GitHub issues'), false);
+  bodyRows(drawn).forEach((rowNode) => assert.doesNotMatch(rowNode.textContent, /issues/));
+});
+
+test('the service list names its columns', () => {
+  const services = [{ id: 'app::web', name: 'web', project: 'app', port: 8100, url: 'u', state: 'stopped' }];
+  assert.deepEqual(columns(serviceRows({ services, scanned: 1 })), ['Service', 'Port', 'Status', '']);
+});
+
+const check = (id) => CHECKS.find((one) => one.id === id);
+const finding = { kind: 'dead-link', detail: 'a link is dead', why: 'a reader is sent nowhere' };
+
+test('a check with nothing wrong folds to one line that says how much was looked at', () => {
+  const [fold] = checkNodes(check('drift'), { rows: [] }, 3);
+  assert.equal(fold.tagName, 'details');
+  const [summary] = fold.children;
+  assert.equal(summary.textContent, 'Doc driftno dead links or stale promises');
+  assert.match(fold.textContent, /Looked at 3 repositories/);
+});
+
+test('a check with a fault is drawn in full and never folded', () => {
+  const nodes = checkNodes(check('drift'), { rows: [{ name: 'app', findings: [finding] }] }, 3);
+  assert.equal(nodes.some((node) => node.tagName === 'details'), false);
+  assert.match(nodes.map((node) => node.textContent).join(' '), /a link is dead/);
+});
+
+test('a failing test report keeps its check open, and passing ones fold with the age of the oldest', () => {
+  const suite = (failed, day) => ({ project: 'app', suite: 's', failed, error: null, tests: 1, failures: [], slowest: [], finished_at: new Date(2026, 10, day, 9, 0).getTime() / 1000 });
+  const failing = checkNodes(check('tests'), { suites: [suite(1, 2)], failing: 1, folder: 'C:\\d' }, 1);
+  assert.equal(failing.some((node) => node.tagName === 'details'), false);
+  const [fold] = checkNodes(check('tests'), { suites: [suite(0, 9), suite(0, 2)], failing: 0, folder: 'C:\\d' }, 1);
+  assert.match(fold.children[0].textContent, /2 suites passing, oldest ran 11\/02\/2026 9:00 AM/);
+});
+
+test('with nothing scanned, a folded check says it has not looked', () => {
+  const [fold] = checkNodes(check('ports'), { rows: [] }, 0);
+  assert.match(fold.children[0].textContent, /nothing scanned yet/);
+});
+
+test('the Checks tab shows how many faults it holds, and nothing when there are none', () => {
+  const badge = new FakeNode('span');
+  paintFaultCount(badge, summarize(pageState()).attention);
+  assert.deepEqual([badge.textContent, badge.hidden], ['5', false]);
+  paintFaultCount(badge, 0);
+  assert.deepEqual([badge.textContent, badge.hidden], ['', true]);
 });
 
 test('hygiene text shows the code in a finding as code, with no literal backticks', () => {
@@ -157,7 +241,7 @@ test('each Stop button names the service it stops, for a screen reader', () => {
     { id: 'app::web', name: 'web', project: 'app', port: 8100, url: 'http://127.0.0.1:8100', state: 'running' },
     { id: 'site::web', name: 'web', project: 'site', port: 8200, url: 'http://127.0.0.1:8200', state: 'running' },
   ];
-  const names = serviceRows({ services, scanned: 2 }).map((rowNode) =>
+  const names = bodyRows(serviceRows({ services, scanned: 2 })).map((rowNode) =>
     rowNode.children.flatMap((cell) => cell.children).filter((node) => node.dataset?.action === 'stop')
       .map((node) => node.getAttribute('aria-label')));
   assert.deepEqual(names, [['Stop web in app'], ['Stop web in site']]);
@@ -200,7 +284,8 @@ test('each count in the band links to the tab holding its rows', () => {
     ['checks', '5 need attention'],
     ['repositories', '4 open issues'],
   ]);
-  assert.equal(links[3].href, '?tab=repositories#issues-title');
+  assert.equal(links[3].href, '?tab=repositories&view=issues');
+  assert.equal(links[3].dataset.view, 'issues');
 });
 
 test('one thing needing attention reads as one, in the answer and in the band', () => {
@@ -236,6 +321,35 @@ test('showing a tab hides the other panels and keeps the choice in the address',
 test('the address chooses the opening tab, and a name that is not a tab chooses none', () => {
   assert.equal(tabPage('?tab=folders').tabs.requested, 'folders');
   assert.equal(tabPage('?tab=nope').tabs.requested, null);
+});
+
+// The page's tabs with the repository views nested inside one of them, as app.js builds them.
+function nestedPage(search, hash = '') {
+  const names = ['services', 'repositories'];
+  const views = ['list', 'changes', 'issues'];
+  const doc = new FakeDocument([...names, ...views].flatMap((name) => [`tab-${name}`, `panel-${name}`]));
+  const history = { calls: [], replaceState(...args) { this.calls.push(args[2]); } };
+  const location = { pathname: '/', search, hash };
+  const inner = new TabSet(doc, location, history, views, { param: 'view', anchors: { '#issues-title': 'issues' } });
+  return { history, inner, tabs: new TabSet(doc, location, history, names).nest('repositories', inner) };
+}
+
+test('a repository view is kept in the address with its tab, and the first view needs no name', () => {
+  const { history, inner, tabs } = nestedPage('');
+  inner.show('list', { remember: false });
+  tabs.show('repositories');
+  inner.show('changes');
+  tabs.show('services');
+  tabs.show('repositories');
+  inner.show('list');
+  assert.deepEqual(history.calls, ['/?tab=repositories', '/?tab=repositories&view=changes', '/?tab=services',
+    '/?tab=repositories&view=changes', '/?tab=repositories']);
+});
+
+test('a link made before the views were tabs still opens the one that holds its heading', () => {
+  assert.equal(nestedPage('?tab=repositories&view=changes').inner.requested, 'changes');
+  assert.equal(nestedPage('?tab=repositories', '#issues-title').inner.requested, 'issues');
+  assert.equal(nestedPage('?tab=repositories').inner.requested, null);
 });
 
 test('arrow keys move between tabs and wrap at either end', () => {
@@ -308,4 +422,26 @@ test('a repository git could not open says why, and claims nothing about its tre
     .filter((node) => node.className === 'row').map((node) => node.textContent);
   assert.match(text, /cannot change to/);
   assert.doesNotMatch(text, /clean|no remote|in step/);
+});
+
+const issueRepo = (slug, fields) => ({ slug, open: 0, error: null, items: [], ...fields });
+const said = (repos) => issueRows({ repos_list: repos }).map((node) => node.textContent);
+
+test('a repository whose issues could not be read is named with why, above the issues that were read', () => {
+  const item = { number: 4, title: 'Fix the total', url: 'https://github.com/o/shop/issues/4' };
+  assert.deepEqual(said([issueRepo('o/shop', { open: 1, items: [item] }), issueRepo('o/gone', { open: null, error: 'HTTP 404' })]),
+    ['o/goneissues not read: HTTP 404', 'o/shop#4 Fix the total']);
+});
+
+test('when no repository can be read the view says why, not to press Refresh', () => {
+  assert.deepEqual(said([issueRepo('o/shop', { open: null, error: 'run gh auth login' })]),
+    ['o/shopissues not read: run gh auth login']);
+});
+
+test('the empty issues view tells no issues apart from not read yet and nothing on GitHub', () => {
+  assert.deepEqual(said([issueRepo('o/shop')]), ['No open issues.']);
+  assert.deepEqual(said([issueRepo('o/shop', { open: null })]), ['GitHub issues have not been read yet: press Refresh GitHub issues.']);
+  assert.deepEqual(said([issueRepo('o/shop'), issueRepo('o/new', { open: null })]),
+    ['Not read yet: 1 of 2 repositories. Press Refresh GitHub issues.']);
+  assert.deepEqual(said([]), ['No scanned repository is on GitHub.']);
 });

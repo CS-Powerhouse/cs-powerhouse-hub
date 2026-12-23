@@ -44,15 +44,23 @@ export function row(...cells) {
   return node;
 }
 
+// The column names above a list of rows; hidden where the rows stack (app.css).
+export function headRow(...labels) {
+  const node = element('div', 'row-head');
+  labels.forEach((label) => node.append(element('span', null, label)));
+  return node;
+}
+
 export function empty(text) {
   return element('p', 'empty', text);
 }
 
 // A link that opens one of the page's tabs, and optionally moves to an element inside it.
 // The href is real, so it also works opened in a new tab; app.js handles a plain click in place.
-export function tabLink(tab, target, text) {
+export function tabLink(tab, target, text, view) {
   const link = element('a', null, text);
-  link.href = `?tab=${tab}${target ? `#${target}` : ''}`;
+  link.href = `?tab=${tab}${view ? `&view=${view}` : ''}${target ? `#${target}` : ''}`;
+  if (view) link.dataset.view = view;
   link.dataset.tab = tab;
   if (target) link.dataset.target = target;
   return link;

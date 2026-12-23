@@ -47,7 +47,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from sturdykit.quiet import NO_WINDOW
+from sturdykit import quiet
 
 from hub.data.jsondocument import JsonDocument
 
@@ -207,12 +207,10 @@ class IssueFetcher:
     def list_entities(cls, slug: str, kind: str, fields: tuple[str, ...], limit: int = LIST_LIMIT):
         """Open `issue` or `pr` rows for one repo, or `(None, why)` if unknown."""
         try:
-            completed = subprocess.run(
+            completed = quiet.run(
                 ["gh", kind, "list", "--repo", slug, "--state", "open",
                  "--limit", str(limit), "--json", ",".join(fields)],
                 capture_output=True, text=True, timeout=QUERY_TIMEOUT,
-                encoding="utf-8", errors="replace",
-                creationflags=NO_WINDOW,
             )
         except (OSError, subprocess.SubprocessError):
             return None, "gh unavailable"
@@ -275,11 +273,9 @@ class IssueFetcher:
     def visibility(cls, slug: str) -> str | None:
         """PUBLIC or PRIVATE for one repo, or None if it cannot be determined."""
         try:
-            completed = subprocess.run(
+            completed = quiet.run(
                 ["gh", "repo", "view", slug, "--json", "visibility", "--jq", ".visibility"],
                 capture_output=True, text=True, timeout=QUERY_TIMEOUT,
-                encoding="utf-8", errors="replace",
-                creationflags=NO_WINDOW,
             )
         except (OSError, subprocess.SubprocessError):
             return None

@@ -13,6 +13,7 @@
     offers for Python and git, and still leaves the optional GitHub CLI alone.
 
     Every other argument is passed to install.py unchanged (--target FOLDER, --uninstall, ...).
+    With --uninstall only Python is checked for: removing the program needs nothing else.
 
     Set CSPH_BOOTSTRAP_NO_PATH_REFRESH=1 to skip re-reading PATH from the registry after a winget
     install; the bootstrap's own tests use it so a real Python on the test machine cannot be found.
@@ -191,6 +192,7 @@ function Invoke-Bootstrap {
         $python = Resolve-Required 'Python 3.12 or later' 'Python.Python.3.12' $PythonDownload { Find-Python }
         Write-Step "Python $($python.Version): ready."
     }
+    if ($InstallArguments -contains '--uninstall') { Start-Installer $python }
     if (Find-Git) {
         Write-Step 'git: found.'
     } else {

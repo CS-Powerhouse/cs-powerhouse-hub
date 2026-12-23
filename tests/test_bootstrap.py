@@ -104,6 +104,17 @@ class BootstrapDecisions(unittest.TestCase):
         self.assertEqual(len(handoff), 2, handoff)  # the --version probe, then the install
         self.assertRegex(handoff[1], r"^py -3 .*install\.py --target D:\\Hub$")
 
+    def test_uninstalling_asks_for_neither_git_nor_the_github_cli(self) -> None:
+        # Given Python alone, on a machine whose git was removed after the install
+        self.present(git=False, gh=False)
+        self.machine.winget(installs=("git",))
+        # When the documented uninstall command runs
+        result = self.machine.run("--uninstall")
+        # Then it went straight to the installer, asking and installing nothing
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.machine.called("winget"), [])
+        self.assertRegex(self.machine.called("py ")[-1], r"install\.py --uninstall$")
+
     def test_a_missing_python_is_installed_with_winget_when_the_person_says_yes(self) -> None:
         # Given no Python, git present, and a winget that makes Python when asked
         self.present(python="", gh=True)
