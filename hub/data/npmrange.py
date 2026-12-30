@@ -15,7 +15,8 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-_SPEC = re.compile(r"^(?P<operator>\^|~|>=|<=|>|<|=)?\s*v?(?P<version>\d+(?:\.\d+){0,2})$")
+#: Sixteen digits holds npm's largest number; `int` refuses text of several thousand.
+_SPEC = re.compile(r"^(?P<operator>\^|~|>=|<=|>|<|=)?\s*v?(?P<version>\d{1,16}(?:\.\d{1,16}){0,2})$")
 
 Triple = tuple[int, int, int]
 

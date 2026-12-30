@@ -10,6 +10,14 @@ export class FakeNode {
     this.attributes = {};
   }
 
+  addEventListener(type, listener) {
+    this.listeners = { ...this.listeners, [type]: listener };
+  }
+
+  fire(type, event = {}) {
+    this.listeners[type]({ target: this, ...event });
+  }
+
   setAttribute(name, value) {
     this.attributes[name] = String(value);
   }

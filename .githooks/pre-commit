@@ -5,6 +5,8 @@ set -e
 # Git exports its own location (GIT_DIR, GIT_INDEX_FILE, ...) into a hook. A test that runs git in a temporary folder
 # would then act on this repository: on 11/29/2026 that committed to it, detached its HEAD and marked it bare.
 for variable in $(git rev-parse --local-env-vars); do unset "$variable"; done
+# The gate is always the fixed run: a fuzz seed or case count left in the shell must not change what it judges.
+unset FUZZ_SEED FUZZ_CASES FUZZ_CASE
 python scripts/quality/code_quality_ratchet.py
 # The tests run offline for certain: Python may not leave this machine, and git and gh are pointed at a port nothing
 # listens on, so a test that quietly needs the network fails the same way every time instead of hanging some of the time.

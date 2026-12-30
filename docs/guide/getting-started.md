@@ -138,18 +138,19 @@ The top of the page answers first: how many services are running, how many repos
 
 ![The Services tab: two of three services running, each with its port, status and Stop or Start button](images/overview.png)
 
-- **Services**: start, stop and read the log of every declared service.
-- **Repositories**: three views. **List** shows each repository's branch, uncommitted files, and commits ahead or behind; a blank cell is the usual state (on the main branch, nothing uncommitted, in step). **Changes** shows what changed since the last scan, and **Issues** the open GitHub issues. **Scan again** after you change something.
-- **Checks**: leftover branches, documents that point at files that are gone, package versions that disagree, and ports claimed twice. A check with nothing wrong is one line you can open; the tab shows how many faults there are.
+- **Services**: start, stop and read the log of every declared service. They are grouped Needs a look, Running and Stopped.
+- **Repositories**: three views. **List** shows each repository's branch, uncommitted files, and commits ahead or behind; a blank cell is the usual state (on the main branch, nothing uncommitted, in step). Repositories with something to look at come first. **Changes** shows what changed since the last scan, and **Issues** the open GitHub issues. **Scan again** after you change something.
+- **Checks**: leftover branches, documents that point at files that are gone, package versions that disagree, and ports claimed twice. A check with nothing wrong is one line you can open; the tab shows how many faults there are. A row with a small triangle opens to say why.
+- **Search**: a list of six rows or more has a search box above it. Services and issues can also be narrowed to one repository, and **Clear filters** shows everything again.
 - **Folders**: add or remove folders, and see when each answer was last read.
 
 ![The Repositories tab: the list of five repositories in mixed states, under column headings](images/repositories.png)
 
-**Help**, at the top of the page, opens the setup walkthrough again.
+**Help**, in the menu, opens the setup walkthrough again. In a wide window the menu runs down the left side, and **Collapse menu** at its foot shrinks it to icons.
 
 The page follows your system's light or dark setting, and fits a phone-width window.
 
-![The Services tab at phone width: a compact header and summary, and each service shows its status with Stop or Start below its name](images/phone.png)
+![The Services tab at phone width: a compact header and summary, and the services grouped by state with Stop or Start below each name](images/phone.png)
 
 ![The Repositories tab in the dark theme](images/dark.png)
 

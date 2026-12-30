@@ -48,3 +48,19 @@ git config core.hooksPath .githooks             # once per clone: runs both befo
 
 The ratchet holds each file to its recorded count of linter findings (configured in `pyproject.toml`)
 and to 600 lines. When you pay some down, `--tighten` records it; the baseline never goes up.
+
+## Fuzz tests
+
+`tests/test_fuzz_*.py` feed damaged and odd input to the readers, the request handler and Stop. Three modes
+(Windows Command Prompt):
+
+```
+python -m unittest discover -s tests -p "test_fuzz_*.py"                 # fixed: seed 1, a fixed number of cases
+python scripts\quality\fuzz.py --seed random --cases 5000                 # explore: a new seed, printed first
+set FUZZ_SEED=12345&& set FUZZ_CASES=5000&& python -m unittest discover -s tests -p "test_fuzz_*.py"   # replay a run
+```
+
+A failure prints the seed, the case number, the input and one command that runs only that case. `FUZZ_CASES` is per
+test. The commit hook clears these variables, so it always runs the fixed mode; close the window, or clear them with
+`set FUZZ_SEED=` and `set FUZZ_CASES=`, when done. An input that finds a bug is added to `tests/test_hostile_input.py`
+as a test of its own, because a seed stops reproducing it once the generator changes.

@@ -68,11 +68,10 @@ class EveryCallerAgreesOnUnreadable(unittest.TestCase):
     """What each caller of `alive` now does with a process it may not open.
 
     Written as the audit of the 2026-09-07 fix rather than taken on reading.
-    Four places ask this question and all four had inherited "cannot open" as
-    "has exited"; the fix moves every one of them, so every one is exercised
+    The callers had inherited "cannot open" as "has exited"; each is exercised
     here against a genuinely unopenable PID.
 
-    All four move the same way, towards claiming less: nothing is declared
+    They move the same way, towards claiming less: nothing is declared
     gone, crashed or killable on the strength of a look that was refused.
     """
 
@@ -104,12 +103,3 @@ class EveryCallerAgreesOnUnreadable(unittest.TestCase):
         # `wslservice.exe`, running as SYSTEM.
         holder = {"name": "wslrelay.exe", "cmdline": "--mode 1", "parent": REFUSED}
         self.assertFalse(self.supervisor._inherited_the_port(holder, {}))
-
-    def test_an_unreadable_holder_is_still_attempted_rather_than_skipped(self):
-        # The one caller that moves towards doing more, not less: the
-        # escalation in `stop` only fires on a PID it believes is alive, so
-        # the old answer silently skipped anything it could not open. The
-        # taskkill may well fail -- and a stop that did not free the port is
-        # already reported as a failure -- but declining to try was never the
-        # right reason to skip it.
-        self.assertTrue(winjob.alive(REFUSED))

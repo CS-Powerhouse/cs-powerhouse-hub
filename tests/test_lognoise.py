@@ -39,7 +39,7 @@ class Kept(unittest.TestCase):
         self.assertFalse(lognoise.is_noise(UVICORN_FAIL))
 
     def test_a_probe_hitting_a_path_the_service_does_not_serve(self):
-        # This is why site-studio-editor reads as "not answering", and
+        # This is why such a service reads as "not answering", and
         # it is exactly the line that explains it.
         self.assertFalse(lognoise.is_noise(
             'INFO:     127.0.0.1:5 - "GET /health HTTP/1.1" 404 Not Found'))

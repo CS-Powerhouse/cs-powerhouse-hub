@@ -30,6 +30,15 @@ MAX_MANIFEST_BYTES = 100_000
 SUPERVISED = "supervised"
 
 
+def _usable(text: str) -> bool:
+    """False for a NUL or half a surrogate pair: no process can start with one, and no log be named for it."""
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return "\0" not in text
+
+
 @dataclass(frozen=True)
 class ServiceDeclaration:
     """One configuration from a launch manifest, validated."""
@@ -58,16 +67,22 @@ class ServiceDeclaration:
             # `runtimeArgs: "run dev"` would otherwise become the arguments r, u, n, ...
             _log.warning("launch.json entry %r skipped: runtimeArgs and depends_on must be lists, env an object", name)
             return None
+        url, health, cwd = (str(entry.get(key) or "") for key in ("url", "health", "cwd"))
+        variables = tuple((str(key), str(value)) for key, value in env.items())
+        texts = (name, executable, url, health, cwd, *args, *depends_on, *(text for pair in variables for text in pair))
+        if not all(map(_usable, texts)):
+            _log.warning("launch.json entry %r skipped: it holds a character no program or file name can", name)
+            return None
         port = cls._port(entry.get("port"))
         return cls(
             name=name,
             executable=executable,
             args=args,
-            env=tuple((str(key), str(value)) for key, value in env.items()),
-            cwd=str(entry.get("cwd") or "").strip() or None,
+            env=variables,
+            cwd=cwd.strip() or None,
             port=port,
-            url=str(entry.get("url") or "") or (f"http://127.0.0.1:{port}" if port else None),
-            health=str(entry.get("health") or "") or None,
+            url=url or (f"http://127.0.0.1:{port}" if port else None),
+            health=health or None,
             depends_on=depends_on,
         )
 
@@ -86,7 +101,7 @@ class ServiceDeclaration:
             return None
         try:
             port = int(value)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):  # OverflowError: int(1e999)
             return None
         return port if 0 < port <= HIGHEST_PORT else None
 
@@ -118,7 +133,8 @@ class LaunchManifest:
     def declarations(self, repository: Path) -> list[ServiceDeclaration]:
         data = self._read(repository / Path(*MANIFEST))
         found = []
-        for entry in data.get("configurations") or []:
+        entries = data.get("configurations")
+        for entry in entries if isinstance(entries, list) else []:
             declaration = ServiceDeclaration.from_entry(entry)
             if declaration:
                 found.append(declaration)
@@ -134,7 +150,7 @@ class LaunchManifest:
                 _log.warning("%s is over %d bytes; not read as a launch manifest", path, MAX_MANIFEST_BYTES)
                 return {}
             data = json.loads(path.read_text(encoding="utf-8-sig"))
-        except (OSError, ValueError) as error:
+        except (OSError, ValueError, RecursionError) as error:
             _log.warning("%s could not be read: %s", path, error)
             return {}
         return data if isinstance(data, dict) else {}

@@ -48,7 +48,7 @@ DEPENDENCY_DIRS = frozenset({"node_modules", ".venv", "venv", "__pycache__"})
 RESIDUE_SUFFIXES = frozenset({".log"})
 
 #: A worktree leftover's name: `wt` set off by `-` or `_` at either end or both
-#: (`_wt-pw1`, `site-studio-wt-boost`, `sites-csp-wt`). A name that only
+#: (`_wt-pw1`, `shop-wt-boost`, `sites-csp-wt`). A name that only
 #: contains the letters (`network`, `swt`) is not matched.
 WORKTREE_NAME = re.compile(r"(?:^|[-_])wt(?:[-_]|$)", re.IGNORECASE)
 

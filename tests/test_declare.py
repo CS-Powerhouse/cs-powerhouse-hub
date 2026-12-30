@@ -76,6 +76,9 @@ class CommandLineTests(unittest.TestCase):
     def test_nothing_typed_is_no_arguments(self) -> None:
         self.assertEqual(CommandLine.split(""), ())
 
+    def test_quotes_inside_an_argument_keep_it_whole_as_windows_does(self) -> None:
+        self.assertEqual(CommandLine.split('serve.py --name="My App" --open'), ("serve.py", "--name=My App", "--open"))
+
 
 class PreviewParityTests(unittest.TestCase):
     """The same line and the same file text are asserted by tests/js/setup.test.mjs: the page previews what is written."""

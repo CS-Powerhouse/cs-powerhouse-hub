@@ -90,7 +90,11 @@ export class HubApi {
     } catch (error) {
       throw new ApiError(`CS Powerhouse Hub is not answering (${error.message}). Is it still running?`, 0);
     }
-    const payload = await response.json().catch(() => ({}));
+    // A refusal may come with no body; an answer that was asked for must be readable.
+    const payload = await response.json().catch(() => {
+      if (response.ok) throw new ApiError('CS Powerhouse Hub answered with something this page could not read. Reload the page.', response.status);
+      return {};
+    });
     if (response.status === 401 && !this.token) throw new ApiError(NO_LINK_MESSAGE, 401);
     if (!response.ok) throw new ApiError(payload.error || `request failed (${response.status})`, response.status);
     return payload;

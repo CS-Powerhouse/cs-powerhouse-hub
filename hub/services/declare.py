@@ -61,7 +61,7 @@ class ServiceSuggester:
     def _package_main(package: Path) -> str | None:
         try:
             main = json.loads(package.read_text(encoding="utf-8-sig")).get("main")
-        except (OSError, ValueError, AttributeError):
+        except (OSError, ValueError, AttributeError, RecursionError):
             return None
         return main if isinstance(main, str) and main and not Path(main).is_absolute() and ".." not in Path(main).parts else None
 
@@ -76,17 +76,19 @@ class ServiceSuggester:
 
 
 class CommandLine:
-    """The arguments a person typed as one line: split on spaces, a double-quoted run kept whole.
+    """The arguments a person typed as one line: split on spaces, a double-quoted run kept whole
+    wherever it stands, so `--name="My App"` is one argument.
 
     The setup page's preview splits with the same rule (`splitArguments` in static/setup-model.js), so the
     file shown is the file written. Single quotes are ordinary characters, as on Windows.
     """
 
-    _PIECE = re.compile(r'"[^"]*"|\S+')
+    _PIECE = re.compile(r'(?:"[^"]*"|\S)+')
+    _QUOTED = re.compile(r'"([^"]*)"')
 
     @classmethod
     def split(cls, text: str) -> tuple[str, ...]:
-        return tuple(re.sub(r'^"(.*)"$', r"\1", piece) for piece in cls._PIECE.findall(text or ""))
+        return tuple(cls._QUOTED.sub(r"\1", piece) for piece in cls._PIECE.findall(text or ""))
 
 
 class ManifestWriter:

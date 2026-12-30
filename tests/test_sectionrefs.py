@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from hub.scan import drift
-from hub.scan.sectionrefs import SectionPointerCheck
+from hub.scan.sectionrefs import HeadingAnchors, SectionPointerCheck
 
 TARGET = """# Practices
 
@@ -100,6 +100,32 @@ class DriftReportsMovedSectionsTests(unittest.TestCase):
             found = drift.DriftDetector().detect(root, {"MISSION": "MISSION.md"}) or []
         self.assertEqual([f["kind"] for f in found], ["moved-section"])
         self.assertIn("Gone section", found[0]["detail"])
+
+
+class HeadingAnchorTests(unittest.TestCase):
+    """The anchors must be GitHub's own, or a good link is reported as lost."""
+
+    def anchors(self, text: str) -> set[str]:
+        return HeadingAnchors(text).all()
+
+    def test_punctuation_goes_and_each_space_is_a_hyphen(self):
+        found = self.anchors("## What's new? (v1.2, beta)\n## Read & write -- both\n## Über_uns\n")
+        self.assertLessEqual({"whats-new-v12-beta", "read--write----both", "über_uns"}, found)
+
+    def test_a_repeated_heading_is_numbered(self):
+        found = self.anchors("## Setup\n## Setup\n## Setup 1\n")
+        self.assertEqual(found, {"setup", "setup-1", "setup-1-1"})
+
+    def test_markup_is_dropped_and_code_is_kept(self):
+        found = self.anchors("## The [plan](p.md) is **here** ##\n## `__init__` and _more_\n")
+        self.assertEqual(found, {"the-plan-is-here", "__init__-and-more"})
+
+    def test_underlined_and_html_anchors_count(self):
+        found = self.anchors('Printing\n--------\n\n<a name="Old-Name"></a>\n')
+        self.assertEqual(found, {"printing", "old-name"})
+
+    def test_a_heading_inside_code_is_not_one(self):
+        self.assertEqual(self.anchors("```\n## Not a heading\n```\n"), set())
 
 
 if __name__ == "__main__":

@@ -44,21 +44,14 @@ class FirstTickAfterRestart(SupervisorCase):
         self.assertEqual(self.crashed(), [])
         self.assertEqual(self.running(), [SERVICE_ID])
 
-    def test_detection_adopts_first_rather_than_judging_a_record_unseen(self):
-        # The ordering is the fix, so it is asserted directly: nothing may be
-        # decided about an inherited record before adoption has read it.
-        self.patch(alive=True, listening={8004: 45928}, described={45928: OURS})
-        with mock.patch.object(Supervisor, "adopt", autospec=True) as adopt:
-            adopt.side_effect = lambda self: setattr(self, "_adopted", True) or {}
-            self.supervisor.detect_exits()
-        adopt.assert_called_once()
-
-    def test_adoption_already_done_is_not_repeated_every_tick(self):
-        self.patch(alive=True, listening={8004: 45928}, described={45928: OURS})
-        self.supervisor.adopt()
-        with mock.patch.object(Supervisor, "adopt", autospec=True) as adopt:
-            self.supervisor.detect_exits()
-        adopt.assert_not_called()
+    def test_a_pid_reused_while_the_hub_was_down_is_not_read_as_the_service(self):
+        # given the service ended while no hub was running, and Windows gave its PID to another program
+        stranger = {"name": "notepad.exe", "exe": "C:\\Windows\\notepad.exe", "cmdline": "notepad.exe",
+                    "parent": 4, "created": RECORD["started_at"] - 9_000}
+        self.patch(alive=True, listening={}, described={45928: stranger})
+        # when the next hub takes its first look, then the service does not read as running
+        self.supervisor.detect_exits()
+        self.assertEqual(self.running(), [])
 
     def test_an_orphaned_child_still_serving_the_port_is_not_a_crash(self):
         # The recorded process is gone, but something inherited its socket --

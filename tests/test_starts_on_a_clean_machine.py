@@ -22,6 +22,7 @@ import urllib.request
 from pathlib import Path
 
 from hub.identity import VERSION
+from process_stop import STOPPED, stop_and_wait
 
 ROOT = Path(__file__).resolve().parents[1]
 #: All the child may import beyond the standard library: what requirements.txt installs, and this repo.
@@ -62,12 +63,12 @@ class StartsOnACleanMachine(unittest.TestCase):
         self.process = subprocess.Popen(  # noqa: S603 - this interpreter and a fixed script
             [sys.executable, "-c", _LAUNCHER, ",".join(ALLOWED_PACKAGES)],
             cwd=ROOT, env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.launch: dict = {}
         self.addCleanup(self._stop)
         self.launch = self._wait_for_launch()
 
     def _stop(self) -> None:
-        self.process.kill()
-        self.process.wait(timeout=REQUEST_TIMEOUT_SECONDS)
+        stop_and_wait(self.process, self.launch.get("pid"))
         if self.process.stdout:
             self.process.stdout.close()
 
@@ -78,9 +79,11 @@ class StartsOnACleanMachine(unittest.TestCase):
             if self.process.poll() is not None:
                 output = self.process.stdout.read().decode("utf-8", "replace") if self.process.stdout else ""
                 self.fail(f"server.py exited with {self.process.returncode}:\n{output}")
-            if launch_file.is_file():
+            try:
                 return json.loads(launch_file.read_text(encoding="utf-8"))
-            time.sleep(0.1)
+            except (FileNotFoundError, PermissionError):
+                # Not there yet, or Windows is still moving it into place and refuses a reader meanwhile.
+                time.sleep(0.1)
         self.fail("server.py did not write its launch link")
 
     def _get(self, path: str, token: str | None = None) -> tuple[int, dict]:
@@ -92,6 +95,12 @@ class StartsOnACleanMachine(unittest.TestCase):
                 return response.status, json.loads(response.read())
         except urllib.error.HTTPError as error:
             return error.code, json.loads(error.read() or b"{}")
+
+    def test_stopping_waits_for_the_app_itself_to_exit(self) -> None:
+        # Given a running app, when the test stops it
+        self._stop()
+        # Then the process doing the work was the one ended, and it has gone
+        self.assertEqual(self.process.returncode, STOPPED)
 
     def test_the_health_route_answers_without_any_estate(self) -> None:
         # Given a clean machine (setUp), when health is asked

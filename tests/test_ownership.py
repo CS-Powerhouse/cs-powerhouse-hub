@@ -34,8 +34,25 @@ class SharedModules(unittest.TestCase):
                     {"executable": program}))
 
     def test_a_projects_own_module_still_identifies_it(self):
-        self.assertTrue(claims(["-m", "stream_hub"], "python.exe -m stream_hub"))
+        self.assertTrue(claims(["-m", "shop_hub"], "python.exe -m shop_hub"))
         self.assertTrue(claims(["-m", "shop.server"], "python.exe -m shop.server"))
+
+
+class LookalikeNames(unittest.TestCase):
+    def test_a_script_whose_name_only_contains_the_declared_one_is_not_claimed(self):
+        for argument, cmdline in (("app.py", "python.exe myapp.py"), ("server.py", "python test-server.py"),
+                                  ("app.py", "python app.pyc"), ("build/web", "python -d build/web-old")):
+            with self.subTest(cmdline):
+                self.assertFalse(claims([argument], cmdline))
+
+    def test_the_declared_path_still_matches_in_the_forms_windows_writes(self):
+        for argument, cmdline in (("server.py", r'"C:\py\python.exe" "C:\my work\p\server.py" --x'),
+                                  ("C:/my work/p/server.py", r'python "C:\my work\p\server.py"'),
+                                  ("./server.py", "python ./server.py"),
+                                  ("build/web", "python -m http.server --directory build\\web\\"),
+                                  ("scripts/run.py", "python --script=scripts/run.py")):
+            with self.subTest(cmdline):
+                self.assertTrue(claims([argument], cmdline))
 
 
 if __name__ == "__main__":

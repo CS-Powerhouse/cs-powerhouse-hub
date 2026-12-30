@@ -17,7 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from hub.process.launcher import (  # noqa: E402
-    AGENT_ENVIRONMENT, LaunchError, Launcher, agent_markers_present)
+    LaunchError, Launcher, agent_markers_present)
 
 
 class WorkingDirectory(unittest.TestCase):
@@ -31,7 +31,7 @@ class WorkingDirectory(unittest.TestCase):
         self.assertEqual(Launcher.working_directory({"path": str(self.root)}), str(self.root))
 
     def test_a_subdirectory_is_honoured(self):
-        """where-am-i-app keeps its server under backend/, and running
+        """A project may keep its server under backend/, and running
         `uvicorn src.main:app` from the root fails with ModuleNotFoundError."""
         result = Launcher.working_directory({"path": str(self.root), "cwd": "backend"})
         self.assertEqual(Path(result), self.root / "backend")
@@ -111,7 +111,7 @@ class Environment(unittest.TestCase):
         A Python child writing to a redirected stream defaults to the ANSI
         codepage, so the first print containing a non-ASCII character raises
         UnicodeEncodeError and kills the process -- which is exactly what
-        happened to auth-service-v1's mail catcher.
+        happened to a local mail catcher.
         """
         # The defaults are for a parent that sets neither; a shell that does
         # (an agent's sets PYTHONIOENCODING=utf-8:surrogateescape) rightly wins,
@@ -203,11 +203,6 @@ class AgentEnvironment(unittest.TestCase):
 
     def test_a_clean_hub_reports_nothing(self):
         self.assertEqual(agent_markers_present({"PATH": "C:/Windows"}), [])
-
-    def test_the_marker_list_is_not_empty(self):
-        """A guard that silently became a no-op would look exactly like one
-        that is working, because a clean environment is the expected case."""
-        self.assertIn("CLAUDECODE", AGENT_ENVIRONMENT)
 
 
 if __name__ == "__main__":

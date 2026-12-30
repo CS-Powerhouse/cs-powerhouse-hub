@@ -13,6 +13,10 @@ no longer start anything.** A slow start is waited for, because it is a success.
 Past the hard limit the trampoline is killed and waited on until it is dead, and
 only then is its answer read -- so a service it did start is still handed back
 and recorded, and one it did not start never will be.
+
+The second rule: **a service is born inside its job.** Put in afterward, a
+helper it had already started stayed outside the job and survived Stop. So the
+trampoline joins the job first and the service inherits it from its parent.
 """
 
 from __future__ import annotations
@@ -33,11 +37,25 @@ from .probes import ProcessProbe
 #: Run by a short-lived interpreter that the hub starts and waits for. It starts the real service and
 #: exits at once, so the service's parent is a process that no longer exists. `taskkill /T` (and any
 #: tool that walks parent links) finds nothing under the hub to kill. Without it every service was the
-#: hub's child, and on 11/04/2026 a tree kill of the hub took Media Hub, its intake and Prompt Collider
-#: down with it. The service's PID goes to a file, because the trampoline's own output is the log.
+#: hub's child, and a tree kill of the hub took every running service down with it. The service's PID goes to a file, because the trampoline's own output is the log.
+#: Given a job name, it first puts itself in that job (access 1 is JOB_OBJECT_ASSIGN_PROCESS). A job
+#: that cannot be opened is left to the supervisor, which assigns the service once it exists.
 DETACH_SCRIPT = """
 import json, subprocess, sys
 request = json.loads(sys.argv[1])
+if request.get("job"):
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.WinDLL("kernel32")
+    kernel.OpenJobObjectW.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR]
+    kernel.OpenJobObjectW.restype = wintypes.HANDLE
+    kernel.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    job = kernel.OpenJobObjectW(1, False, request["job"])
+    if job:
+        kernel.AssignProcessToJobObject(job, kernel.GetCurrentProcess())
+        kernel.CloseHandle(job)
 try:
     child = subprocess.Popen(
         request["command"], cwd=request["cwd"], stdin=subprocess.DEVNULL, stdout=sys.stdout,
@@ -88,13 +106,17 @@ class DetachedSpawner:
         self._script = script
 
     def spawn(self, command: list[str], cwd: str | None, environment: dict[str, str],
-              handle: IO[bytes], flags: int) -> SimpleNamespace:
-        """Start `command` outside the caller's process tree. Raises OSError if nothing was started."""
+              handle: IO[bytes], flags: int, job: str | None = None) -> SimpleNamespace:
+        """Start `command` outside the caller's process tree, inside the job named `job` if it exists.
+
+        Raises OSError if nothing was started.
+        """
         descriptor, result_path = tempfile.mkstemp(prefix="hub-spawn-", suffix=".txt")
         os.close(descriptor)
         result_file = Path(result_path)
         try:
-            request = json.dumps({"command": command, "cwd": cwd, "flags": flags, "result": result_path})
+            request = json.dumps({"command": command, "cwd": cwd, "flags": flags, "result": result_path,
+                                  "job": job})
             launched_at = time.time()
             trampoline = self._popen(
                 [self._interpreter, "-c", self._script, request],

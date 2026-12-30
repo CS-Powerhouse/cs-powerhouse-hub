@@ -154,8 +154,8 @@ test('a repository in its usual state shows its name and blank cells; only what 
   ];
   const issues = { projects: { tidy: { open: 0, url: 'https://github.com/o/tidy/issues' }, busy: { open: 1, url: 'https://github.com/o/busy/issues' } } };
   // When the list is drawn
-  const [tidy, busy] = bodyRows(repoRows({ projects, issues, roots: ['C:\\code'] }));
-  // Then the first says only its name, and the second says each thing under its column
+  const [busy, tidy] = bodyRows(repoRows({ projects, issues, roots: ['C:\\code'] }));
+  // Then the usual one says only its name, and the unusual one, listed first, says each thing under its column
   assert.deepEqual(cells(tidy), ['tidy', '', '', '', '']);
   assert.deepEqual(cells(busy), ['busy', 'spike', '3 uncommitted', '1 ahead, 2 behind', '1 open issue']);
 });

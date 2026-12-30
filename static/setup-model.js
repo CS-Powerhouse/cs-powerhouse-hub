@@ -136,8 +136,8 @@ export function formatLaunchFile(entry) {
 
 // The arguments line as the program will receive it: split at spaces, except inside double quotes.
 export function splitArguments(text) {
-  const pieces = (text || '').match(/"[^"]*"|\S+/g) || [];
-  return pieces.map((piece) => piece.replace(/^"(.*)"$/, '$1'));
+  const pieces = (text || '').match(/(?:"[^"]*"|\S)+/g) || [];
+  return pieces.map((piece) => piece.replace(/"([^"]*)"/g, '$1'));
 }
 
 // Why the form cannot be submitted yet, or null when it can.

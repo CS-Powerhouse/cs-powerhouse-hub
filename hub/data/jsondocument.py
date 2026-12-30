@@ -112,7 +112,10 @@ class JsonDocument:
 
     def _parse(self, text: str) -> Any:
         """The decoded text; ValueError when it is not JSON or not the default's kind of container."""
-        value = json.loads(text)
+        try:
+            value = json.loads(text)
+        except RecursionError as error:
+            raise ValueError(f"{self._path} is nested too deeply to read") from error
         kind = type(self._default)
         if kind in (dict, list) and not isinstance(value, kind):
             raise ValueError(f"{self._path} holds {type(value).__name__}, expected {kind.__name__}")

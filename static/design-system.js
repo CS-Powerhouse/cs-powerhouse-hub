@@ -8,11 +8,11 @@ export const TOKENS = {
   colors: ['--bg', '--surface', '--surface-raised', '--border', '--text', '--text-muted', '--accent', '--accent-soft',
     '--ok', '--warn', '--danger', '--info', '--info-soft', '--row-stripe', '--row-hover'],
   space: ['--space-1', '--space-2', '--space-3', '--space-4', '--space-6', '--target-min', '--radius-control',
-    '--content-max', '--transition'],
+    '--content-max', '--menu-width', '--menu-collapsed', '--icon', '--transition'],
   type: ['--text-sm', '--text-md', '--text-lg', '--text-xl', '--font', '--mono'],
 };
 // Sizes too wide to draw as a bar at phone width are listed by value only.
-const NO_BAR = new Set(['--content-max', '--transition']);
+const NO_BAR = new Set(['--content-max', '--menu-width', '--transition']);
 
 export class DesignSystemPage {
   constructor(doc, view) {

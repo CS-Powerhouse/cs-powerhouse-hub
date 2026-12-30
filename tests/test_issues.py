@@ -28,11 +28,11 @@ class SlugParsingTests(unittest.TestCase):
                 self.assertEqual(issues.slug_from_remote(remote), "a/b")
 
     def test_the_folder_name_is_not_assumed_to_be_the_repo_name(self):
-        """site-ops-showcase lives at .../site-ops,
+        """shop-showcase lives at .../shop,
         and its own AGENTS.md warns that guessing gets this wrong."""
         self.assertEqual(
-            issues.slug_from_remote("https://github.com/example-owner/site-ops.git"),
-            "example-owner/site-ops")
+            issues.slug_from_remote("https://github.com/example-owner/shop.git"),
+            "example-owner/shop")
 
     def test_ignores_a_remote_that_is_not_github(self):
         self.assertIsNone(issues.slug_from_remote("git@gitlab.com:a/b.git"))

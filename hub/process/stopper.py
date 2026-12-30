@@ -10,7 +10,7 @@ from sturdykit.quiet import NO_WINDOW
 
 from hub.process import winjob
 from hub.process.ownership import OwnershipResolver
-from hub.process.probes import ProcessProbe
+from hub.process.probes import ProcessProbe, created_after_launch
 from hub.process.sockets import SocketProbe
 
 #: taskkill normally answers in well under a second. It runs under the
@@ -115,7 +115,8 @@ class ProcessStopper:
             process = described.get(pid)
             if (OwnershipResolver.matches_service(process, service)
                     or cls.is_recorded_pid(process, record, pid)
-                    or cls.inherited_the_port(process, described)):
+                    or (cls.inherited_the_port(process, described)
+                        and cls.bound_by_parent(process, service["port"]))):
                 ours.append(pid)
         return ours
 
@@ -132,8 +133,13 @@ class ProcessStopper:
         launch, so on its own it accepts any holder of the declared port that
         started afterwards -- including something unrelated that took the port
         after the service died.
+
+        The PID is not enough either: Windows reuses them, so a holder created
+        well after the launch wears the launched process's id without being it.
         """
-        if not record or not pid or record.get("pid") != pid:
+        if not process or not record or not pid or record.get("pid") != pid:
+            return False
+        if created_after_launch(process.get("created"), record.get("started_at")):
             return False
         return OwnershipResolver.matches_record(process, record)
 
@@ -144,10 +150,10 @@ class ProcessStopper:
     ) -> bool:
         """Did this process inherit the port from a binder that has since died?
 
-        `port_holders` only returns a process at all because it holds, or
-        descends from something that held, this service's declared port. So a
-        holder whose own parent is no longer running is one that outlived the
-        server it was forked from -- the orphaned-worker case.
+        A holder whose own parent is no longer running may be one that outlived
+        the server it was forked from -- the orphaned-worker case. A dead
+        parent alone does not show that (most programs started through a
+        launcher have one), so `bound_by_parent` has to agree.
         """
         if not process:
             return False
@@ -155,6 +161,16 @@ class ProcessStopper:
         if not parent or parent in described:
             return False
         return not winjob.alive(parent)
+
+    @staticmethod
+    def bound_by_parent(process: dict[str, Any] | None, port: int) -> bool:
+        """Did this process's parent bind the port, rather than the process itself?
+
+        Windows goes on attributing an inherited socket to the PID that bound
+        it. A holder that bound the port itself inherited nothing, and Stop
+        once ended any such program whose launcher had exited.
+        """
+        return (process or {}).get("parent") in (ProcessProbe.socket_owners(port) or [])
 
     @staticmethod
     def is_ours(

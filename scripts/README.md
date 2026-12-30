@@ -7,6 +7,7 @@
 | `release/release_audit.py` | What only the network can answer before a release: known vulnerabilities (pip-audit), the toolkit pin, a real online install that upgrades and goes back to the release before this one, and the Linux check. `--archive ZIP` audits the exact zip. A few minutes. Never ships. |
 | `release/scrub.py` | The scrub gate (the owner's names and sites, and anything shaped like a key or token) and the blunt scan it runs. Never ships. |
 | `quality/offline_guard/sitecustomize.py` | Refuses any Python connection that leaves this machine; the pre-commit hook puts it on `PYTHONPATH` and points git and gh at a dead proxy, so the tests run offline for certain and a test that needs the network fails the same way every time. |
+| `quality/fuzz.py` | The long fuzz run: the seeded `tests/test_fuzz_*.py` with many more cases, on a fixed or a random seed; a failure prints how to replay it. Run by hand. The modes are in [docs/guide/how-it-is-built.md](../docs/guide/how-it-is-built.md). |
 | `install/bootstrap.ps1` | What the double-click installer runs first: checks Python 3.12 and git, offers winget (asking first), falls back to the download page, then runs `install.py`. Ships. |
 | `install/install.py` | The installer: private environment, program, launcher, Start menu shortcut, first start. Run from another version's package, it moves to that version, newer or older, and keeps the data folder. Ships. |
 | `install/shortcut.py`, `install/first_start.py` | The Start menu shortcut, and starting the app and proving it answered. Ship. |

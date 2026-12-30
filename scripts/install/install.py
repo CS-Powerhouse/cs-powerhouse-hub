@@ -26,6 +26,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import time
 import tomllib
 from pathlib import Path
 
@@ -52,6 +53,8 @@ STAGING_FOLDER = ".installing"
 #: Where to get git, named in the message when it is missing.
 GIT_DOWNLOAD = "https://git-scm.com/download/win"
 _LOOPBACK_TIMEOUT_SECONDS = 1.0
+#: Waits between tries at a launch record another program holds; an antivirus scan or a backup lets go within these.
+_RECORD_RETRY_DELAYS = (0.05, 0.15, 0.4, 1.0)
 #: The longest the download of the requirements may take before the install gives up and says so.
 _DOWNLOAD_TIMEOUT_SECONDS = 900
 #: Named when the download fails: the places `requirements.txt` is fetched from (the app's one dependency
@@ -225,16 +228,40 @@ class Installer:
             raise InstallError(f"git is not installed, and {PRODUCT_NAME} needs it to fetch one of its parts. "
                                f"Install git from {GIT_DOWNLOAD}, open a new window, and run this again")
 
+    def _launch_record_text(self) -> str | None:
+        """The Hub's launch record, or None when there is none. A record that stays unreadable raises an
+        `InstallError`: not being able to look is not the same as the Hub being stopped."""
+        record = self._data_dir / "launch.json"
+        for delay in (*_RECORD_RETRY_DELAYS, None):
+            try:
+                return record.read_text(encoding="utf-8-sig")
+            except (FileNotFoundError, NotADirectoryError):
+                return None
+            except OSError as error:
+                if delay is None:
+                    raise InstallError(f"could not tell whether {PRODUCT_NAME} is running: {record} cannot be "
+                                       f"read ({error}). Close {PRODUCT_NAME} and anything else holding that "
+                                       "file, then run this again") from error
+                time.sleep(delay)
+            except ValueError:
+                return None  # not text, so not a record the Hub wrote
+
     def _require_hub_stopped(self) -> None:
         """Refuses while the Hub is running: its program and environment files are in use and cannot be replaced.
 
         Running means the pid its launch record names is alive and its port accepts a connection; a record
-        left by a Hub that was closed, or whose pid another program has since taken, does not count."""
-        try:
-            record = json.loads((self._data_dir / "launch.json").read_text(encoding="utf-8-sig"))
-            pid, port = int(record["pid"]), int(record["port"])
-        except (OSError, ValueError, KeyError, TypeError):
+        left by a Hub that was closed, or whose pid another program has since taken, does not count. Also
+        refuses when the record exists but cannot be read."""
+        text = self._launch_record_text()
+        if text is None:
             return
+        try:
+            record = json.loads(text)
+            pid, port = int(record["pid"]), int(record["port"])
+        except (ValueError, KeyError, TypeError, OverflowError, RecursionError):
+            return
+        if not (0 < pid < 2**32 and 0 < port < 2**16):
+            return  # no such process or port can exist, so this record names no running app
         if winjob.alive(pid) and self._accepts(port):
             raise InstallError(f"{PRODUCT_NAME} is running (process {pid}, port {port}). Stop it first: close "
                                "its console window or press Ctrl-C there, or end the 'python' process in "

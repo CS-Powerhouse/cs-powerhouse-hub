@@ -37,5 +37,5 @@ def read_json(path: Path, max_bytes: int | None = None) -> Any:
         return None
     try:
         return json.loads(text)
-    except ValueError:
+    except (ValueError, RecursionError):  # RecursionError: nested too deeply to read
         return None

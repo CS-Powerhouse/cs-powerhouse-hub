@@ -64,6 +64,11 @@ def created_at(pid: int) -> float | None:
 LAUNCH_SLACK_SECONDS = 10
 
 
+def created_after_launch(created: float | None, started_at: float | None) -> bool:
+    """Whether a creation time is clearly later than the launch; False when either is unknown."""
+    return bool(created and started_at and created > started_at + LAUNCH_SLACK_SECONDS)
+
+
 def was_reused(pid: int | None, started_at: float | None) -> bool:
     """Whether a recorded pid now belongs to a process created after the launch.
 
@@ -76,8 +81,7 @@ def was_reused(pid: int | None, started_at: float | None) -> bool:
     """
     if not pid or not started_at:
         return False
-    created = created_at(pid)
-    return created is not None and created > started_at + LAUNCH_SLACK_SECONDS
+    return created_after_launch(created_at(pid), started_at)
 
 
 class ProcessProbe:
@@ -92,7 +96,7 @@ class ProcessProbe:
         """Coerce a value to a PID integer, or None."""
         try:
             return int(value)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return None
 
     @staticmethod
@@ -133,16 +137,19 @@ class ProcessProbe:
             return {}
         try:
             data = json.loads(text)
-        except ValueError:
+        except (ValueError, RecursionError):
             return None
         # ConvertTo-Json emits a bare object rather than a list of one.
         if isinstance(data, dict):
             data = [data]
+        # Anything else was not a process listing: unreadable, never "nothing is running".
+        if not isinstance(data, list) or not all(isinstance(item, dict) for item in data):
+            return None
         described: dict[int, dict] = {}
         for item in data:
             try:
                 pid = int(item.get("ProcessId"))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 continue
             described[pid] = {
                 "pid": pid,
@@ -228,6 +235,18 @@ class ProcessProbe:
         return ProcessProbe._query(clause)
 
     @staticmethod
+    def socket_owners(port: int) -> list[int] | None:
+        """The PIDs Windows attributes ``port``'s listening sockets to, live or
+        dead; None if the machine could not be read."""
+        sockets = SocketProbe.listening_sockets()
+        if sockets is None:
+            return None
+        entry = sockets.get(port)
+        if not entry:
+            return []
+        return entry.get("pids") or ([entry["pid"]] if entry.get("pid") else [])
+
+    @staticmethod
     def port_holders(port: int) -> list[int] | None:
         """Every live PID holding ``port``, or None if the machine could not
         be read.
@@ -238,13 +257,9 @@ class ProcessProbe:
         and which has no surviving child is dropped — it is a closing socket,
         not a holder.
         """
-        sockets = SocketProbe.listening_sockets()
-        if sockets is None:
+        owners = ProcessProbe.socket_owners(port)
+        if owners is None:
             return None
-        entry = sockets.get(port)
-        if not entry:
-            return []
-        owners = entry.get("pids") or ([entry["pid"]] if entry.get("pid") else [])
         described = ProcessProbe.describe(owners)
         holders: list[int] = []
         orphaned: list[int] = []

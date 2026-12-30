@@ -10,6 +10,7 @@ says, and is never read as passing.
 from __future__ import annotations
 
 import logging
+import math
 import xml.etree.ElementTree as ElementTree  # noqa: S405 - reads reports the person's own test runs wrote
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -72,7 +73,7 @@ class TestResults:
                 result.error = "report too large to read"
                 return result
             root = ElementTree.parse(path).getroot()  # noqa: S314 - the person's own report, size-capped
-        except (OSError, ElementTree.ParseError) as error:
+        except (OSError, ElementTree.ParseError, LookupError, ValueError) as error:  # the last two: a bad encoding
             result.error = f"could not read the report ({type(error).__name__})"
             _log.info("%s: %s", path, error)
             return result
@@ -92,6 +93,8 @@ class TestResults:
 
 def _seconds(text: str | None) -> float:
     try:
-        return round(float(text or 0), 3)
+        seconds = float(text or 0)
     except ValueError:
         return 0.0
+    # "nan" and "inf" parse, and would make the whole page's JSON unreadable in a browser.
+    return round(seconds, 3) if math.isfinite(seconds) else 0.0

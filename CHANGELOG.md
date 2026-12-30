@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.3.0 (early preview)
+
+New look
+
+- In a wide window the menu runs down the left side and can shrink to icons; narrower, the tabs run across the top.
+- Each tab opens with one heading line that holds its views and buttons.
+- What needs a look comes first: services are grouped Needs a look, Running and Stopped, and repositories with something to say lead the list.
+- Hygiene and package rows open to say why. Long names wrap.
+- Any list of six rows or more can be searched, and services and issues narrowed to one repository.
+
+Checks
+
+- Repository hygiene names merged branches never deleted and a stale stash, so the number needing attention may rise after you update.
+- A link to a section that is no longer there is named.
+- A scan no longer follows a Windows folder link, which could list a repository twice or bring in outside ones.
+- A quoted phrase such as "coming soon", or a case being described, is no longer named as a promise.
+- The month before a "not built yet" line is named now counts from when git says the line was written, so a fresh clone no longer starts it again.
+
+Starting and stopping
+
+- Stop leaves alone a program it cannot identify, including one that has taken over a finished service's process number, and `app.py` no longer claims `myapp.py`.
+- Stop also ends a helper a service starts the moment it opens.
+- A service that ended by itself reads "Stopped on its own", one with no port no longer reads "Running" after it has ended, and reopening the Hub no longer reads your own service as another program.
+- An argument with quotes inside it is no longer split in two, and starting a program that is not installed says so.
+
+Sturdiness
+
+- Damaged data or project files no longer stop the dashboard, and a malformed request is answered instead of failing.
+- An answer the page cannot read, such as one cut short by a restart, is said in plain words.
+- The installer refuses to go on when it cannot read whether the Hub is running, instead of taking it as stopped.
+- Installs sturdykit 0.1.2, up from 0.1.1.
+
 ## 0.2.0 (early preview)
 
 - Repositories has three views: the list, what changed, and the open GitHub issues. The list has column headings, and a row has words only for what is unusual.

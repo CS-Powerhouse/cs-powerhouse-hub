@@ -99,7 +99,7 @@ class OwnershipResolver:
             return False
         # Slashes normalized, as the sibling checks below do, and the path must
         # end at a separator, quote, space or the end: a bare substring let
-        # `...\site` claim every process of `...\site-studio`.
+        # `...\site` claim every process of `...\site-editor`.
         needle = str(project_path).lower().replace("\\", "/").rstrip("/")
         haystack = f"{process.get('exe', '')} {process.get('cmdline', '')}".lower().replace("\\", "/")
         return re.search(re.escape(needle) + r"(?=[/\s\"']|$)", haystack) is not None
@@ -158,7 +158,7 @@ class OwnershipResolver:
             distinctive = [token for token in distinctive if token != module]
             module = None
         if module and module not in distinctive:
-            # `python -m stream_hub` has no path-like argument, yet the module is
+            # `python -m shop_server` has no path-like argument, yet the module is
             # what names the program; it must follow `-m` on the running command line.
             if not re.search(rf"(^|\s)-m\s+{re.escape(module)}(\s|$)", cmdline.replace('"', "")):
                 return False
@@ -168,7 +168,17 @@ class OwnershipResolver:
         # forward slashes and Windows reports the same path back with
         # backslashes, so a literal substring test says "different service"
         # about one process.
-        return all(token.replace("\\", "/") in cmdline for token in distinctive)
+        return all(OwnershipResolver._names(cmdline, token.replace("\\", "/")) for token in distinctive)
+
+    @staticmethod
+    def _names(cmdline: str, token: str) -> bool:
+        """Is `token` a whole argument, or the end of one's path, on this command line?
+
+        A bare substring let a manifest's `server.py` claim `test-server.py` and `app.py`
+        claim `myapp.py`, and Stop ends whatever is claimed.
+        """
+        wanted = re.escape(token.rstrip("/") or token)
+        return re.search(rf"""(?:^|[\s"'=/]){wanted}/?(?=$|[\s"'])""", cmdline) is not None
 
     @staticmethod
     def declared_module(args: list[str]) -> str | None:
@@ -335,7 +345,7 @@ class OwnershipResolver:
         backend -- whose command line is ``--mode 1 --vm-id {...}``. It names
         no project, no program and no container, so ``owns``,
         ``matches_command`` and ``matches_executable`` all fail on it by
-        construction, and the Project Hub Database reported ``occupied`` for as
+        construction, and a database in a container reported ``occupied`` for as
         long as it ran. The engine itself is the only thing that knows, so it
         is asked.
 

@@ -32,7 +32,7 @@ PROBE_PATHS = ("/health", "/healthz", "/livez", "/readyz", "/ping", "/status",
 
 # Status codes that make a request routine. A 5xx on the health endpoint is
 # the opposite of noise, and a 404 means the probe is pointed at a path the
-# service does not serve -- which is why site-studio-editor reads as
+# service does not serve -- which is why a service like that reads as
 # "not answering", and is exactly the line that explains it.
 _ROUTINE_STATUS = re.compile(r"\b(2\d\d|30[0-9])\b")
 

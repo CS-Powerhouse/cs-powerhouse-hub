@@ -72,6 +72,9 @@ class GitFindingTests(unittest.TestCase):
         record.update(overrides)
         return record
 
+    def test_a_status_git_could_not_give_is_reported_whatever_the_age(self):
+        self.assertIn("uncommitted", self.kinds(git=self.git(dirty=None), quiet_days=0))
+
     # ---- the gate ------------------------------------------------------
 
     def test_a_dirty_tree_in_an_active_project_is_not_a_finding(self):
@@ -122,7 +125,7 @@ class GitFindingTests(unittest.TestCase):
     # ---- the standing property ----------------------------------------
 
     def test_a_branch_that_tracks_nothing_is_reported(self):
-        """site-ops-showcase carried eight unpushed commits and
+        """A showcase repository carried eight unpushed commits and
         reported zero, because `push -u` had never been run and `@{u}` failed.
         Silence in that direction reads as clean."""
         found = self.report(git=self.git(has_upstream=False), quiet_days=0)["rows"][0]
@@ -158,33 +161,6 @@ class GitFindingTests(unittest.TestCase):
         project["archived"] = False
         self.assertEqual(hygiene.hygiene_report([project], hidden=["p"])["rows"], [])
 
-
-
-class WorktreeIgnoreRuleTests(unittest.TestCase):
-    """The .gitignore is read as rules: a comment is not one, `.claude/` is one."""
-
-    def test_rules_that_cover_worktrees(self):
-        for text in (".claude/worktrees/\n", "/.claude/worktrees\n", ".claude/\n", ".claude/*\n",
-                     "**/.claude/worktrees/**\n", "node_modules/\n.claude\n"):
-            self.assertTrue(hygiene._ignores_worktrees(text), text)
-
-    def test_lines_that_do_not(self):
-        for text in ("# TODO: add .claude/worktrees/\n", "!.claude/worktrees/\n",
-                     "docs/.claude/worktrees-notes.md\n", ""):
-            self.assertFalse(hygiene._ignores_worktrees(text), text)
-
-
-class UnknownDirtyTests(unittest.TestCase):
-    """A git status that failed is reported, not read as a clean tree."""
-
-    def test_an_unknown_count_is_a_finding_whatever_the_age(self):
-        git = {"branch": "main", "dirty": None, "ahead": 0, "remote": "r"}
-        kinds = [f["kind"] for f in hygiene._git_findings({"name": "p", "path": "x", "git": git}, git, 0)]
-        self.assertIn("uncommitted", kinds)
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class WorktreeIgnore(unittest.TestCase):
@@ -227,9 +203,21 @@ class WorktreeIgnore(unittest.TestCase):
         (self.path / ".gitignore").write_text("node_modules\n*.log\n", encoding="utf-8")
         self.assertEqual(len(self.rows()), 1)
 
-    def test_the_committed_line_clears_it(self):
-        (self.path / ".gitignore").write_text(".claude/worktrees/\n", encoding="utf-8")
-        self.assertEqual(self.rows(), [])
+    def test_any_committed_line_that_covers_worktrees_clears_it(self):
+        self.switched_on()
+        for text in (".claude/worktrees/\n", "/.claude/worktrees\n", ".claude/\n", ".claude/*\n",
+                     "**/.claude/worktrees/**\n", "node_modules/\n.claude\n"):
+            with self.subTest(text):
+                (self.path / ".gitignore").write_text(text, encoding="utf-8")
+                self.assertEqual(self.rows(), [])
+
+    def test_a_comment_an_exception_or_another_path_does_not(self):
+        self.switched_on()
+        for text in ("# TODO: add .claude/worktrees/\n", "!.claude/worktrees/\n",
+                     "docs/.claude/worktrees-notes.md\n", ""):
+            with self.subTest(text):
+                (self.path / ".gitignore").write_text(text, encoding="utf-8")
+                self.assertEqual(len(self.rows()), 1)
 
     def test_a_local_exclude_does_not_count(self):
         self.switched_on()
@@ -242,3 +230,7 @@ class WorktreeIgnore(unittest.TestCase):
     def test_a_directory_that_is_not_a_repository_is_not_reported(self):
         with tempfile.TemporaryDirectory() as plain:
             self.assertEqual(hygiene.HygieneDetector().detect(Path(plain)), None)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -32,6 +32,9 @@
   --text-xl: 1.5rem;
   --transition: 150ms;
   --content-max: 1100px;
+  --menu-width: 12rem;
+  --menu-collapsed: 3.5rem;
+  --icon: 16px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -77,29 +80,42 @@
 * { box-sizing: border-box; }
 
 body {
-  margin: 0 auto;
-  max-width: var(--content-max);
-  padding: var(--space-4);
+  margin: 0;
   background: var(--bg);
   color: var(--text);
   font: var(--text-md)/1.5 var(--font);
 }
 
+.page { max-width: var(--content-max); margin: 0 auto; padding: var(--space-3) var(--space-4); }
+/* The design-system page keeps a plain centered column. */
+.masthead, .masthead + .panel { max-width: var(--content-max); margin-inline: auto; padding-inline: var(--space-4); }
 .masthead { margin-bottom: var(--space-4); }
-.wordmark { margin: 0; font-size: var(--text-xl); }
+.wordmark { margin: 0; font-size: var(--text-lg); }
 .brand { color: var(--accent); }
-.version { color: var(--text-muted); font-size: var(--text-md); font-weight: normal; }
-.lede { margin: var(--space-1) 0 0; font-size: var(--text-lg); }
-.standalone, .hint, .muted, .empty { color: var(--text-muted); }
+.version { color: var(--text-muted); font-size: var(--text-sm); font-weight: normal; }
+.lede { margin: var(--space-1) 0 0; font-size: var(--text-sm); }
+.standalone, .hint, .muted, .empty, .purpose { color: var(--text-muted); }
 .standalone, .hint { margin: var(--space-1) 0 var(--space-2); font-size: var(--text-sm); }
 /* A folder path has no spaces to break at; without this it pushes a 375px page sideways. */
-.hint, .empty, .row { overflow-wrap: anywhere; }
+.hint, .empty, .row, .purpose { overflow-wrap: anywhere; }
+
+/* The header: the name, the tabs, the pages. Under 1024px it lies across the top. */
+.topbar { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-4); padding: var(--space-3) var(--space-4) 0; }
+.menu-foot { display: contents; }
+.pages { margin-left: auto; display: flex; gap: var(--space-3); font-size: var(--text-sm); }
+.pages a { display: inline-block; min-height: var(--target-min); }
+.about { flex-basis: 100%; }
+.about p { margin: 0 0 var(--space-1); }
+.menu { flex-basis: 100%; min-width: 0; }
+.icon { display: none; width: var(--icon); height: var(--icon); flex: none; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.collapse { display: none; }
 
 /* The one-line answer, then the counts behind it; each count links to the tab with its rows. */
-.answer { margin: var(--space-3) 0 var(--space-1); font-weight: 600; }
-.summary { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); margin: 0; padding: 0; list-style: none; }
+.status-band { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4); margin-bottom: var(--space-3); }
+.answer { margin: 0; font-weight: 600; }
+.summary { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); }
 .summary a { display: inline-block; min-height: var(--target-min); }
-.summary .count { font-size: var(--text-lg); }
+.summary .count { font-size: var(--text-md); }
 .summary .status a { color: inherit; }
 
 /* Tabs: one question each. The panel is the only box; nothing inside it draws its own. */
@@ -119,9 +135,18 @@ body {
 /* At phone width all four tabs stay on one line. */
 @media (max-width: 30rem) {
   .tabs [role="tab"] { padding: var(--space-2); font-size: var(--text-sm); }
-  .panel { padding: var(--space-3) var(--space-2); }
+  .panel, .page { padding: var(--space-3) var(--space-2); }
 }
-h2 { margin: 0 0 var(--space-1); font-size: var(--text-lg); }
+h2 { margin: 0; font-size: var(--text-lg); }
+h3, h4 { margin: var(--space-4) 0 var(--space-2); font-size: var(--text-md); }
+
+/* One line says which view this is, what it is for, and holds its buttons. */
+.view-head, .section-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }
+.view-head { margin-bottom: var(--space-3); padding-bottom: var(--space-2); border-bottom: 1px solid var(--border); }
+.view-head .tabs { border-bottom: 0; }
+.purpose { flex: 1 1 12rem; margin: 0; font-size: var(--text-sm); }
+.view-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-left: auto; font-size: var(--text-sm); }
+.section-head h3 { margin-block: var(--space-4) var(--space-2); }
 
 .rows { display: flex; flex-direction: column; }
 .row {
@@ -129,12 +154,24 @@ h2 { margin: 0 0 var(--space-1); font-size: var(--text-lg); }
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-4);
-  padding: var(--space-2);
+  padding: var(--space-1) var(--space-2);
 }
-.row:nth-child(even) { background: var(--row-stripe); }
+.row:nth-child(even of :where(:not([hidden]))) { background: var(--row-stripe); }
 .row:hover { background: var(--row-hover); }
 .row .name { flex: 1 1 14rem; overflow-wrap: anywhere; }
-.actions { display: flex; gap: var(--space-2); }
+.actions { display: grid; grid-template-columns: 4rem 3.5rem; gap: var(--space-2); }
+.actions [data-action="log"] { grid-column: 2; }
+.row-group { margin: var(--space-3) 0 var(--space-1); padding: 0 var(--space-2); font-size: var(--text-sm); }
+.row-group::before { content: none; }
+details.row { display: block; }
+details.row > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-4); min-height: var(--target-min); cursor: pointer; }
+details.row > summary > .name { flex: 0 1 auto; }
+details.row > summary::before { content: "\25B8"; color: var(--text-muted); }
+details.row[open] > summary::before { content: "\25BE"; }
+details.row > summary + * { display: block; margin: var(--space-1) 0 var(--space-1) var(--space-4); }
+/* Under its group heading the usual state needs no word on screen; a screen reader still says it. */
+#services .status-running, #services .status-stopped:not(.row-group) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#services .row-group { position: static; width: auto; height: auto; clip-path: none; }
 .empty { margin: var(--space-2) 0; }
 
 .status::before { content: "\25CF\00A0"; }
@@ -144,6 +181,12 @@ h2 { margin: 0 0 var(--space-1); font-size: var(--text-lg); }
 .status-notice { color: var(--warn); }
 .status-stopped, .status-unknown { color: var(--text-muted); }
 
+/* The search over a list (listfilter.js); a pressed choice is the one narrowing it. */
+.find, .find-choices { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.find { margin-bottom: var(--space-2); }
+.find input[type="search"] { flex: 0 1 16rem; min-width: 10rem; }
+.find-choices:empty { display: none; }
+.find [aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-2) 0; }
 
 button {
@@ -158,8 +201,10 @@ button {
   transition: background var(--transition);
 }
 button:hover { background: var(--accent-soft); }
+button.primary { border-color: var(--accent); background: var(--accent); color: var(--surface); font-weight: 600; }
+button.primary:hover { background: var(--accent); text-decoration: underline; }
 
-input[type="text"] {
+input[type="text"], input[type="search"] {
   flex: 1 1 16rem;
   min-height: var(--target-min);
   border: 0;
@@ -168,7 +213,7 @@ input[type="text"] {
   color: var(--text);
   font: inherit;
 }
-input[type="text"]:hover { border-bottom-color: var(--text); }
+input[type="text"]:hover, input[type="search"]:hover { border-bottom-color: var(--text); }
 
 a { color: var(--accent); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -189,7 +234,6 @@ code, .log { font-family: var(--mono); font-size: var(--text-sm); }
 .log { max-height: 24rem; overflow: auto; margin: 0; padding: var(--space-2); background: var(--surface-raised); white-space: pre-wrap; }
 
 /* The design-system page (/design-system): swatches and bars drawn from the tokens above. */
-h3 { margin: var(--space-4) 0 var(--space-2); font-size: var(--text-md); }
 .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: var(--space-3); }
 .swatch-card { display: flex; flex-direction: column; gap: var(--space-1); }
 .swatch { display: block; height: calc(var(--space-6) * 2); border: 1px solid var(--border); }
@@ -197,15 +241,13 @@ h3 { margin: var(--space-4) 0 var(--space-2); font-size: var(--text-md); }
 .notice-sample { position: static; }
 
 /* The setup walkthrough (setup.js): one panel that stands in for the tabs until it is finished or put away. */
-nav.standalone a + a { margin-left: var(--space-4); }
-nav.standalone a { display: inline-block; min-height: var(--target-min); }
 .setup-steps { margin: var(--space-2) 0; padding: 0; list-style: none; }
 .setup-step { padding: var(--space-1) var(--space-2); }
 .setup-step:nth-child(even) { background: var(--row-stripe); }
 .setup-step-current { font-weight: 600; border-left: 4px solid var(--accent); }
 .setup-step-done .setup-step-number::after { content: "\2713\00A0"; color: var(--ok); }
 .setup-text { display: block; margin: var(--space-2) 0; max-width: 60rem; }
-.sample { margin: var(--space-2) 0; padding: var(--space-2); background: var(--surface-raised); font-family: var(--mono); font-size: var(--text-sm); overflow-x: auto; }
+.sample { margin: var(--space-2) 0; padding: var(--space-2); background: var(--surface-raised); font-family: var(--mono); font-size: var(--text-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
 .setup-declare { margin: var(--space-3) 0; padding: var(--space-2); background: var(--surface-raised); }
 .setup-declare input[type="text"] { flex: 0 1 10rem; min-width: 0; }
 label { color: var(--text-muted); font-size: var(--text-sm); }
@@ -222,19 +264,22 @@ label { color: var(--text-muted); font-size: var(--text-sm); }
 .rows-repos .row > .wide { grid-column: span 3; }
 .rows-services .row-head, .rows-services .row {
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) minmax(0, 2fr) 8rem;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) minmax(0, 2fr) 8.5rem;
   align-items: center;
   gap: var(--space-4);
 }
+/* The state word leaves the flow where it is only read aloud, so the buttons name their column. */
+.rows-services .row > .actions { grid-column: 4; }
 
 /* A strip of views inside a tab. */
 #repo-views { margin-bottom: var(--space-2); }
 
 /* Checks: one with nothing wrong is a single line that opens; one with a fault is drawn in full. */
 .panel > section.check + section.check { margin-top: var(--space-2); }
-.panel > section.check:has(> h2) + section.check, .panel > section.check + section.check:has(> h2) { margin-top: var(--space-6); }
+.panel > section.check:has(> h3) + section.check, .panel > section.check + section.check:has(> h3) { margin-top: var(--space-4); }
+.check > h3 { margin-top: 0; }
 .check summary { min-height: var(--target-min); cursor: pointer; }
-.check summary h2 { display: inline; margin-right: var(--space-2); font-size: var(--text-md); }
+.check summary h3 { display: inline; margin-right: var(--space-2); }
 .tab-count { color: var(--danger); font-weight: 600; }
 
 /* Where columns no longer fit, rows stack, their headings go, and only what is unusual is left to read. */
@@ -245,16 +290,40 @@ label { color: var(--text-muted); font-size: var(--text-sm); }
   .rows-repos .row > :empty { display: none; }
   .rows-repos .branch::before { content: "on "; }
   .rows-services .row > .name { flex-basis: 100%; }
-  /* The masthead gives the content the first screen: name, answer and counts stay; the description is desktop only. */
-  .masthead-home { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-3); }
-  .masthead-home .wordmark { font-size: var(--text-lg); }
-  .masthead-home .about { display: none; }
-  .masthead-home nav { margin: 0; }
-  .masthead-home .answer, .masthead-home .summary { flex-basis: 100%; }
-  .masthead-home .answer { margin-top: var(--space-1); }
-  .masthead-home .summary { gap: 0 var(--space-3); font-size: var(--text-sm); }
-  .masthead-home .summary .count { font-size: var(--text-md); }
-  .masthead-home + .notice { margin-bottom: var(--space-2); }
+  .rows-services .actions { display: flex; }
+  /* The header gives the content the first screen: name, pages and tabs stay; the description is wider windows only. */
+  .topbar .about { display: none; }
+}
+
+/* A wide window: the header is a menu down the left side, and the tables have the rest. */
+@media (min-width: 1024px) {
+  body:has(> .topbar) { display: grid; grid-template-columns: var(--menu-width) minmax(0, 1fr); align-content: start; }
+  .topbar { position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto; flex-direction: column; flex-wrap: nowrap; align-items: stretch; padding: var(--space-3) 0; border-right: 1px solid var(--border); }
+  .page { width: 100%; margin: 0; min-width: 0; }
+  .wordmark { padding: 0 var(--space-3) var(--space-3); }
+  .wordmark .version { display: block; }
+  .menu { flex-basis: auto; }
+  .menu .tabs { flex-direction: column; flex-wrap: nowrap; border-bottom: 0; gap: 0; }
+  .menu .tabs [role="tab"], .collapse, .pages a { position: relative; display: flex; align-items: center; gap: var(--space-2); min-height: calc(var(--target-min) + var(--space-2)); padding: var(--space-1) var(--space-3); border: 0; border-left: 3px solid transparent; text-align: left; }
+  .menu .tabs [role="tab"][aria-selected="true"] { border-left-color: var(--accent); background: var(--accent-soft); }
+  .menu .tab-count { margin-left: auto; }
+  .menu-foot { display: flex; flex-direction: column; margin-top: auto; }
+  .about { padding: var(--space-3); }
+  .pages { flex-direction: column; margin: 0; gap: 0; }
+  .icon { display: block; }
+  .collapse { border-radius: 0; background: transparent; color: var(--text-muted); font-size: var(--text-sm); }
+  .menu :focus-visible, .menu-foot :focus-visible { outline-offset: -2px; }
+
+  /* Collapsed: icons, each still named for a screen reader, the name shown under the pointer or keyboard focus. */
+  [data-menu="collapsed"] body:has(> .topbar) { grid-template-columns: var(--menu-collapsed) minmax(0, 1fr); }
+  [data-menu="collapsed"] .topbar { overflow: visible; }
+  [data-menu="collapsed"] .about { display: none; }
+  [data-menu="collapsed"] .topbar .wordmark { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  [data-menu="collapsed"] .topbar :is(.tabs [role="tab"], .pages a, .collapse) { justify-content: center; padding-inline: 0; }
+  [data-menu="collapsed"] .topbar .name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  [data-menu="collapsed"] .topbar :is(.tabs [role="tab"], .pages a, .collapse):is(:hover, :focus-visible) .name { z-index: 2; left: 100%; width: auto; height: auto; overflow: visible; clip-path: none; padding: var(--space-1) var(--space-2); background: var(--surface-raised); color: var(--text); }
+  [data-menu="collapsed"] .topbar .tab-count { position: absolute; top: 0; right: var(--space-1); font-size: var(--text-sm); }
+  [data-menu="collapsed"] .collapse .icon { transform: rotate(180deg); }
 }
 
 /* A section the page hides with the hidden attribute stays hidden even where a rule gives it a display (the tabs, the summary). */

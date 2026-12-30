@@ -3,6 +3,7 @@
 import { HubApi } from './api.js';
 import { CHECKS, checkNodes, freshnessRows } from './checks.js';
 import { formatWhen } from './dates.js';
+import { ListFilters } from './listfilter.js';
 import { LogView } from './logview.js';
 import { issueRefreshNotice } from './notices.js';
 import { SectionPainter } from './painter.js';
@@ -11,11 +12,14 @@ import { SetupFlow } from './setup.js';
 import { button } from './dom.js';
 import { changeRows, issueRows, repoRows, rootRows, serviceRows } from './render.js';
 import { answerText, bandItems, bandNodes, paintFaultCount, summarize } from './summary.js';
+import { SideMenu } from './sidemenu.js';
 import { TabSet } from './tabs.js';
 
 const REFRESH_MS = 5000;
 const TAB_NAMES = ['services', 'repositories', 'checks', 'folders'];
 const REPOSITORY_VIEWS = ['list', 'changes', 'issues'];
+// The list each tab, or repository view, shows (listfilter.js).
+const LIST_OF = { services: 'services', list: 'repos', changes: 'changes', issues: 'issues', checks: 'checks', folders: 'roots' };
 // Links made before the repository views were tabs named a heading.
 const OLD_ANCHORS = { '#changes-title': 'changes', '#issues-title': 'issues' };
 
@@ -25,6 +29,8 @@ class HubPage {
     this.doc = doc;
     this.tabs = tabs;
     this.views = views;
+    this.filters = new ListFilters(doc, () => this.listOnScreen(), () => tabs.remember());
+    tabs.extra = () => this.filters.address();
     this.setup = new SetupFlow({ api, doc, ...browser, notify: (text, isError) => this.notify(text, isError),
       run: (call, done, key) => this.run(call, done, key), clear: () => this.dismiss() });
     // The first state decides the opening tab when the address names none: Folders on a first run.
@@ -42,11 +48,16 @@ class HubPage {
     this.byId('repo-views').addEventListener('keydown', (event) => this.views.onKey(event));
     this.views.show(this.views.requested || REPOSITORY_VIEWS[0], { remember: false });
     this.tabs.show(this.tabs.requested || TAB_NAMES[0], { remember: false });
+    this.filters.restore(new URLSearchParams(this.tabs.location.search));
     this.byId('add-root').addEventListener('submit', (event) => this.onAddRoot(event));
     this.doc.addEventListener('submit', (event) => { if (this.setup.onSubmit(event.target)) event.preventDefault(); });
     this.doc.addEventListener('input', () => this.setup.onInput());
     this.refresh();
     setInterval(() => this.refresh(), REFRESH_MS);
+  }
+
+  listOnScreen() {
+    return LIST_OF[this.tabs.current === 'repositories' ? this.views.current : this.tabs.current];
   }
 
   byId(id) {
@@ -107,6 +118,7 @@ class HubPage {
     this.painter.paint('roots', state.roots, rootRows);
     this.byId('scanned-at').textContent = state.scanned_at ? `Scanned ${formatWhen(state.scanned_at)}` : 'Not scanned yet';
     this.setup.render(state);
+    this.filters.draw();
   }
 
   onClick(event) {
@@ -202,4 +214,6 @@ const api = new HubApi(window.location, window.sessionStorage, window.history);
 const browser = { location: window.location, history: window.history, storage: window.localStorage };
 const views = new TabSet(document, window.location, window.history, REPOSITORY_VIEWS, { param: 'view', anchors: OLD_ANCHORS });
 const tabs = new TabSet(document, window.location, window.history, TAB_NAMES).nest('repositories', views);
+// Kept in step with the media query in app.css under which the header becomes a left menu.
+new SideMenu(document, window.localStorage, window.matchMedia('(min-width: 1024px)')).start();
 new HubPage(api, document, tabs, views, browser).start();

@@ -107,13 +107,16 @@ class Supervisor:
     def _launch(self, service: dict[str, Any]) -> dict[str, Any]:
         """Spawn a reserved service outside the lock, then record it under it."""
         service_id = service["id"]
+        # Made before the service exists, so the trampoline can start it inside.
+        job = winjob.create(service_id)
         try:
             process, log_path, command = self._launcher.spawn(service)
         except (LaunchError, OSError) as error:
+            winjob.close(job)
             raise SupervisorError(str(error)) from error
 
         with self._lock:
-            self._enclose(service_id, process.pid)
+            self._enclose(service_id, job, process.pid)
             record = {
                 "service_id": service_id,
                 "project_id": service.get("project_id"),
@@ -154,13 +157,17 @@ class Supervisor:
         """Whether the process the Hub launched for this service is still alive, bound or not yet."""
         return bool(self._live_record(service_id))
 
-    def _enclose(self, service_id: str, pid: int) -> None:
-        """Put the new process in its named job so its children die with it."""
-        job = winjob.create(service_id)
+    def _enclose(self, service_id: str, job: int | None, pid: int) -> None:
+        """Keep the job's handle, so Stop can end the new process and everything it started.
+
+        The assign is for a process the trampoline could not start inside. A
+        process that has already ended cannot be assigned, but what it started
+        is still in the job, so a job with processes in it is kept either way.
+        """
         if not job:
             return
         winjob.close(self._jobs.pop(service_id, None))
-        if winjob.assign(job, pid):
+        if winjob.assign(job, pid) or winjob.populated(job):
             self._jobs[service_id] = job
         else:
             winjob.close(job)
@@ -224,7 +231,8 @@ class Supervisor:
             return self._stop_container(service, service_id)
         with self._lock:
             pids = self._pids_to_stop(service, service_id)
-            had_job = winjob.terminate(service_id, self._jobs.get(service_id))
+            # A job exists while its service is still starting; a Stop then has nothing to end yet.
+            had_job = service_id not in self._starting and winjob.terminate(service_id, self._jobs.get(service_id))
 
             if not pids and not had_job:
                 self._write(service_id, None)

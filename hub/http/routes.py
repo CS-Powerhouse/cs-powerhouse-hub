@@ -14,7 +14,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import SplitResult, parse_qs, urlsplit
 
 from hub.app import HubApp, OperationRefused, UnknownService
 from hub.http.design_system import DesignSystemPage
@@ -61,7 +61,7 @@ class ApiRoutes:
             "/api/services/stop": lambda body: app.stop(self._field(body, "id")),
             "/api/services/declare": lambda body: app.declare_service(
                 self._field(body, "id"), self._field(body, "name"), self._field(body, "program"),
-                str(body.get("args") or ""), self._port(body.get("port"))),
+                self._text(body, "args"), self._port(body.get("port"))),
             "/api/issues/refresh": lambda _body: app.refresh_issues(),
         }
 
@@ -97,6 +97,16 @@ class ApiRoutes:
         return value
 
     @staticmethod
+    def _text(body: dict[str, Any], name: str) -> str:
+        """An optional field's text, or "" when left out. Another shape would be written into a file as-is."""
+        value = body.get(name)
+        if value is None:
+            return ""
+        if not isinstance(value, str):
+            raise BadRequest(f"`{name}` must be text")
+        return value
+
+    @staticmethod
     def _field(body: dict[str, Any], name: str) -> str:
         value = body.get(name)
         if not isinstance(value, str) or not value:
@@ -115,8 +125,11 @@ class StaticFiles:
         name = PAGES.get(path) or path.removeprefix("/static/")
         if name == path:
             return None
-        candidate = (self._folder / name).resolve()
-        if candidate.parent != self._folder or not candidate.is_file():
+        try:
+            candidate = (self._folder / name).resolve()
+            if candidate.parent != self._folder or not candidate.is_file():
+                return None
+        except (OSError, ValueError):  # a name no file can have
             return None
         if not self._design_system.serves(candidate.name):
             return None
@@ -144,8 +157,8 @@ class RequestHandler(BaseHTTPRequestHandler):
     timeout = 30
 
     def do_GET(self) -> None:  # noqa: N802 - the name http.server dispatches to
-        url = urlsplit(self.path)
-        if self._refused(url.path):
+        url = self._url()
+        if url is None or self._refused(url.path):
             return
         operation = self.routes.get(url.path)
         if operation:
@@ -158,8 +171,8 @@ class RequestHandler(BaseHTTPRequestHandler):
         self._send(HTTPStatus.OK, self.files.read(found), self.files.content_type(found))
 
     def do_POST(self) -> None:  # noqa: N802 - the name http.server dispatches to
-        url = urlsplit(self.path)
-        if self._refused(url.path):
+        url = self._url()
+        if url is None or self._refused(url.path):
             return
         operation = self.routes.post(url.path)
         if not operation:
@@ -169,6 +182,14 @@ class RequestHandler(BaseHTTPRequestHandler):
 
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002 - the base class's signature
         _log.debug("%s %s", self.address_string(), format % args)
+
+    def _url(self) -> SplitResult | None:
+        """The request's address, or None after answering one that cannot be read."""
+        try:
+            return urlsplit(self.path)
+        except ValueError:
+            self._json(HTTPStatus.BAD_REQUEST, {"error": "the address cannot be read"})
+            return None
 
     def _refused(self, path: str) -> bool:
         refusal = self.guard.refusal(path, self.headers)
@@ -200,7 +221,7 @@ class RequestHandler(BaseHTTPRequestHandler):
             return {}
         try:
             body = json.loads(self.rfile.read(length).decode("utf-8"))
-        except (UnicodeDecodeError, ValueError) as error:
+        except (UnicodeDecodeError, ValueError, RecursionError) as error:
             raise BadRequest("the body is not JSON") from error
         if not isinstance(body, dict):
             raise BadRequest("the body must be a JSON object")

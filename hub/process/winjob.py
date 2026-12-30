@@ -38,6 +38,8 @@ PROCESS_TERMINATE = 0x0001
 PROCESS_SET_QUOTA = 0x0100
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 STILL_ACTIVE = 259
+#: The `JobObjectBasicAccountingInformation` class of `QueryInformationJobObject`.
+BASIC_ACCOUNTING = 1
 
 NAME_PREFIX = JOB_NAME_PREFIX
 UNSAFE = re.compile(r"[^a-z0-9._-]+")
@@ -53,6 +55,14 @@ def job_name(service_id: str) -> str:
     return NAME_PREFIX + slug[:180]
 
 
+class _JobAccounting(ctypes.Structure):
+    """`JOBOBJECT_BASIC_ACCOUNTING_INFORMATION`; only the live process count is read."""
+
+    _fields_ = [("times", ctypes.c_int64 * 4), ("page_faults", ctypes.c_uint),
+                ("total_processes", ctypes.c_uint), ("active_processes", ctypes.c_uint),
+                ("terminated_processes", ctypes.c_uint)]
+
+
 class _Kernel:
     """Lazily-bound kernel32 entry points with argtypes declared."""
 
@@ -65,6 +75,8 @@ class _Kernel:
         self.dll.OpenProcess.restype = ctypes.c_void_p
         self.dll.AssignProcessToJobObject.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
         self.dll.TerminateJobObject.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+        self.dll.QueryInformationJobObject.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p,
+                                                       ctypes.c_uint, ctypes.c_void_p]
         self.dll.CloseHandle.argtypes = [ctypes.c_void_p]
         self.dll.GetExitCodeProcess.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint)]
 
@@ -102,6 +114,16 @@ def assign(handle: int | None, pid: int) -> bool:
         _kernel.dll.CloseHandle(process)
 
 
+def populated(handle: int | None) -> bool:
+    """Whether any process is still running in the job."""
+    if not available() or not handle:
+        return False
+    accounting = _JobAccounting()
+    answered = _kernel.dll.QueryInformationJobObject(
+        handle, BASIC_ACCOUNTING, ctypes.byref(accounting), ctypes.sizeof(accounting), None)
+    return bool(answered) and accounting.active_processes > 0
+
+
 def terminate(service_id: str, handle: int | None = None) -> bool:
     """Kill every process in a service's job.
 
@@ -129,6 +151,8 @@ def terminate(service_id: str, handle: int | None = None) -> bool:
 #: ordinary case, and it means the process is definitely running -- the
 #: opposite of what a bare "no handle" reads as.
 ERROR_ACCESS_DENIED = 5
+#: A Windows process id is an unsigned 32-bit number; ctypes raises on a larger one.
+MAX_PID = 0xFFFFFFFF
 
 
 def alive(pid: int | None) -> bool:
@@ -149,7 +173,7 @@ def alive(pid: int | None) -> bool:
     the database with it. "I was not allowed to look" is not "it is gone", and
     a kill path is the last place to conflate them.
     """
-    if not available() or not pid:
+    if not available() or not pid or not 0 < int(pid) <= MAX_PID:
         return False
     handle = _kernel.dll.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
     if not handle:

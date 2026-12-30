@@ -47,7 +47,6 @@ class FakeLaunches:
         self.started: list[str] = []
         self.held: list[str] = []
         self.refuse: str | None = None
-        self.refuse_because: OSError | None = None
 
     def records(self) -> dict:
         return self._records
@@ -55,9 +54,12 @@ class FakeLaunches:
     def crashes(self) -> dict:
         return self._crashes
 
+    def detect_exits(self, listening: dict | None = None) -> list[str]:
+        return []
+
     def start(self, service: dict) -> dict:
         if self.refuse:
-            raise SupervisorError(self.refuse) from self.refuse_because
+            raise SupervisorError(self.refuse)
         self.started.append(service["id"])
         return {"service_id": service["id"]}
 
@@ -97,6 +99,16 @@ class ServiceStateTests(StoreCase):
     def test_a_port_held_by_another_program_is_occupied(self) -> None:
         process = {"cmdline": "C:/other/tool.exe --serve", "name": "tool.exe"}
         self.assertEqual(self.state_of({8100: 42}, {42: process}), OCCUPIED)
+
+    def test_the_program_this_app_started_is_running_even_when_windows_is_too_busy_to_describe_it(self) -> None:
+        launches = FakeLaunches({"app::web": {"pid": 42, "started_at": 1000.0}})
+        self.assertEqual(self.state_of({8100: 42}, {}, launches), RUNNING)
+
+    def test_another_program_wearing_the_started_ones_process_id_is_occupied(self) -> None:
+        # Given a program created long before this app started its own
+        launches = FakeLaunches({"app::web": {"pid": 42, "started_at": 100000.0}})
+        process = {"cmdline": "C:/other/tool.exe --serve", "name": "tool.exe", "created": 1000.0}
+        self.assertEqual(self.state_of({8100: 42}, {42: process}, launches), OCCUPIED)
 
     def test_sockets_that_cannot_be_read_make_every_service_unknown_not_stopped(self) -> None:
         self.assertEqual(self.state_of(None), UNKNOWN)
@@ -138,7 +150,6 @@ class HubAppTests(StoreCase):
         # Given a service whose program is not on this machine (Windows says only "cannot find the file")
         launches = FakeLaunches()
         launches.refuse = "[WinError 2] The system cannot find the file specified"
-        launches.refuse_because = FileNotFoundError(2, "The system cannot find the file specified")
         # When the person presses Start, then the reason names the program and the file to fix
         with self.assertRaises(OperationRefused) as caught:
             self.make_app(launches).start("app::web")

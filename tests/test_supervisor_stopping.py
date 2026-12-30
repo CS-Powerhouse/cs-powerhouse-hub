@@ -120,6 +120,43 @@ class OwnershipBeforeKilling(unittest.TestCase):
         self.patch([777], {777: stranger})
         self.assertEqual(self.supervisor._owned_pids(self.SERVICE), [])
 
+    def owned_with_a_dead_parent(self, bound_by):
+        """What Stop would end when process 777, whose parent 400 has exited, serves the port."""
+        self.patch([777], {777: {"cmdline": "python -c spawn_main()", "exe": "", "parent": 400,
+                                 "created": RECORD["started_at"] + 500}})
+        with mock.patch("hub.process.stopper.winjob.alive", return_value=False), \
+                mock.patch("hub.process.probes.ProcessProbe.socket_owners", return_value=bound_by):
+            return self.supervisor._owned_pids(self.SERVICE)
+
+    def test_a_worker_serving_the_port_its_dead_parent_bound_is_ours(self):
+        self.assertEqual(self.owned_with_a_dead_parent([400]), [777])
+
+    def test_a_program_that_bound_the_port_itself_is_not_ours_once_its_launcher_exits(self):
+        self.assertEqual(self.owned_with_a_dead_parent([777]), [])
+
+    def test_an_unreadable_machine_is_no_reason_to_end_anything(self):
+        self.assertEqual(self.owned_with_a_dead_parent(None), [])
+
+
+class ProcessListings(unittest.TestCase):
+    def test_output_that_is_not_a_process_listing_is_unreadable_not_empty(self):
+        from hub.process.probes import ProcessProbe
+        for output in ("5", '"x"', "[1]", "[null]", "null", "[" * 200_000):
+            with self.subTest(output=output[:20]):
+                self.assertIsNone(ProcessProbe._parse_or_none(output))
+
+    def test_an_infinite_id_is_dropped(self):
+        from hub.process.probes import ProcessProbe
+        self.assertEqual(ProcessProbe._parse_or_none('{"ProcessId": 1e999}'), {})
+
+
+class DamagedCrashRecords(unittest.TestCase):
+    def test_records_without_a_usable_time_are_dropped(self):
+        from hub.process.lifecycle import ProcessLifecycle
+        for crashed in ({"a": "text"}, {"a": {"crashed_at": "yesterday"}}, {"a": {"crashed_at": 10**400}}, ["a"]):
+            with self.subTest(str(crashed)[:40]):
+                self.assertEqual(ProcessLifecycle.filter_crashes(crashed), {})
+
 
 class StopThatDidNotWork(unittest.TestCase):
     """A stop that failed must not also give up the record.
@@ -170,7 +207,7 @@ class StopThatDidNotWork(unittest.TestCase):
         self.assertEqual(self.running(), [])
 
 
-DATABASE = {"id": "__machine__::project hub database",
+DATABASE = {"id": "__machine__::example database",
             "name": "example database", "port": 8034,
             "executable": "podman", "path": None,
             "args": ["start", "-a", "example-database"]}

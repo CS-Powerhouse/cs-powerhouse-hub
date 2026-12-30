@@ -44,6 +44,15 @@ export function row(...cells) {
   return node;
 }
 
+// A row that says what and where; opening it says why.
+export function openableRow(cells, ...detail) {
+  const node = element('details', 'row');
+  const line = element('summary');
+  line.append(...cells);
+  node.append(line, ...detail);
+  return node;
+}
+
 // The column names above a list of rows; hidden where the rows stack (app.css).
 export function headRow(...labels) {
   const node = element('div', 'row-head');

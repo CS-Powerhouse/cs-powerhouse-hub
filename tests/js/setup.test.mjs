@@ -137,6 +137,7 @@ test('the github step says what is missing and how to fix it, and a signed-in gh
 
 test('the file preview and the argument splitter match what the server will write', () => {
   assert.deepEqual(splitArguments('server.js --name "My App"'), ['server.js', '--name', 'My App']);
+  assert.deepEqual(splitArguments('serve.py --name="My App" --open'), ['serve.py', '--name=My App', '--open']);
   const preview = JSON.parse(launchFilePreview({ name: ' web ', program: 'node', args: 'server.js', port: '3000' }));
   assert.deepEqual(preview.configurations, [{ name: 'web', runtimeExecutable: 'node', runtimeArgs: ['server.js'], port: 3000 }]);
   assert.equal('port' in JSON.parse(launchFilePreview({ name: 'web', program: 'node', args: '', port: '' })).configurations[0], false);

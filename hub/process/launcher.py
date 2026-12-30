@@ -23,6 +23,7 @@ from typing import IO, Any
 
 from .servicelog import LogStore
 from .trampoline import DetachedSpawner
+from .winjob import job_name
 
 # CREATE_NO_WINDOW, not the detach flag. The two sound interchangeable and are
 # not: detaching only says the child must not inherit the parent's console, so
@@ -177,7 +178,7 @@ class Launcher:
         if os.name != "nt":
             return subprocess.Popen(command, cwd=cwd, env=environment, stdin=subprocess.DEVNULL,
                                     stdout=handle, stderr=subprocess.STDOUT, close_fds=True)
-        return self._spawner.spawn(command, cwd, environment, handle, flags)
+        return self._spawner.spawn(command, cwd, environment, handle, flags, job_name(service["id"]))
 
     @staticmethod
     def _environment(service: dict[str, Any]) -> dict[str, str]:

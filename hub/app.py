@@ -22,6 +22,10 @@ from hub.services.declare import CommandLine, DeclareRefused, ManifestWriter, Se
 from hub.services.github_cli import GitHubCli
 from hub.state import StateBuilder
 
+#: How a start that found no program (2) or no folder on the way to it (3) reads. The start happens in another
+#: process, so only its text arrives; Windows translates the words after these codes, never the codes.
+PROGRAM_NOT_FOUND = ("[WinError 2]", "[WinError 3]")
+
 _log = logging.getLogger(__name__)
 
 
@@ -144,7 +148,7 @@ class HubApp:
     @staticmethod
     def _start_reason(service: dict[str, Any], error: SupervisorError) -> str:
         """Why a start failed, in words a person can act on: Windows' own "cannot find the file" names nothing."""
-        if isinstance(error.__cause__, FileNotFoundError):
+        if str(error).startswith(PROGRAM_NOT_FOUND):
             return (f"{service.get('name', 'the service')} could not start: {service.get('executable')!r} is not "
                     "installed or not on PATH. Install it, or correct runtimeExecutable in the repository's "
                     ".claude/launch.json and press Scan.")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 from collections.abc import Callable
 from typing import Any
@@ -26,9 +27,22 @@ class ProcessLifecycle:
         """Filter crash alerts to recent ones within the TTL window."""
         cutoff = time.time() - ttl_seconds
         return {
-            service_id: record for service_id, record in (crashed or {}).items()
-            if (record.get("crashed_at") or 0) >= cutoff
+            service_id: record for service_id, record in cls._mapping(crashed).items()
+            if cls._number(cls._mapping(record).get("crashed_at")) >= cutoff
         }
+
+    @staticmethod
+    def _mapping(value: Any) -> dict[str, Any]:
+        """`value` when it is an object; supervised.json is a file, so it may hold anything."""
+        return value if isinstance(value, dict) else {}
+
+    @staticmethod
+    def _number(value: Any) -> float:
+        """`value` when it is a usable number, else 0."""
+        try:
+            return value if isinstance(value, (int, float)) and math.isfinite(value) else 0
+        except OverflowError:  # a whole number too large for a float
+            return 0
 
     @staticmethod
     def port_still_served(record: dict[str, Any], listening: dict[int, Any]) -> bool:
@@ -56,18 +70,16 @@ class ProcessLifecycle:
         """Persist one reconciliation: what is still running, what ended."""
         data = store.supervised.read()
         when = time.time()
-        cutoff = when - ttl_seconds
-        crashed = {key: value for key, value in (data.get("crashed") or {}).items()
-                   if (value.get("crashed_at") or 0) >= cutoff}
-        last_exit = dict(data.get("last_exit") or {})
+        crashed = cls.filter_crashes(data.get("crashed"), ttl_seconds)
+        last_exit = dict(cls._mapping(data.get("last_exit")))
         for service_id, record in gone:
             tail = log_tail_fn(service_id)
             crashed[service_id] = {**record, "crashed_at": when, "log_tail": tail}
-            previous = last_exit.get(service_id) or {}
+            previous = cls._mapping(last_exit.get(service_id))
             last_exit[service_id] = {
                 "crashed_at": when,
                 "first_at": previous.get("first_at", when),
-                "count": (previous.get("count") or 0) + 1,
+                "count": int(cls._number(previous.get("count"))) + 1,
                 "first_line": (tail or "").strip().splitlines()[0][:200]
                 if (tail or "").strip() else "",
             }

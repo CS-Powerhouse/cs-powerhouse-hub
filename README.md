@@ -35,7 +35,7 @@ Taken with five made-up repositories. The [getting-started guide](docs/guide/get
 | Python 3.12 or later | Runs the app and builds its private environment (`venv` and `pip` come with the python.org installer). | The installer offers `winget install Python.Python.3.12`, or shows the download page. |
 | git | On `PATH`: the scan reads each repository with it, and the install fetches the dependency with it. | The installer offers `winget install Git.Git`, or shows the download page. |
 | `winget` | Optional: only for the installer's offers above (it ships with current Windows 10 and 11). | The installer shows the download pages instead. |
-| `sturdykit` 0.1.1 | The one Python package it needs, pinned in `requirements.txt`, standard library only, MIT licensed. | Installed for you, into the private environment. |
+| `sturdykit` 0.1.2 | The one Python package it needs, pinned in `requirements.txt`, standard library only, MIT licensed. | Installed for you, into the private environment. |
 | GitHub CLI (`gh`) | Optional: only the GitHub issues view, and only when signed in (`gh auth login`). | The rest works without it. |
 | Internet, at install time only | `github.com` (the dependency, through git) and `pypi.org` (pip's build tool). Behind a proxy or firewall, allow both. | The installer stops with a message naming both, and changes nothing. |
 | Port `8765` | On `127.0.0.1` only. `--port N` moves it. Nothing else is opened. | The app says it could not listen on that port, and how to use another. |

@@ -3,7 +3,7 @@
 // rows for when each answer was last read. Text goes in with textContent only.
 
 import { formatWhen } from './dates.js';
-import { element, empty, nameCell, row } from './dom.js';
+import { element, empty, nameCell, openableRow, row } from './dom.js';
 import { allClear, hygieneRows } from './render.js';
 
 const DRIFT_WORDS = {
@@ -23,10 +23,10 @@ export function driftRows({ drift, scanned }) {
 
 export function packageRows({ drift, scanned }) {
   if (!drift.rows.length) return allClear(scanned, 'Every package is pinned one way across the repositories.');
-  return drift.rows.map((entry) => row(
-    nameCell(`${entry.name} (${entry.ecosystem})`),
-    element('span', `status status-${entry.severity}`, SEVERITY_WORDS[entry.severity] || entry.severity),
-    element('span', null, entry.pins.map((pin) => `${pin.project} ${pin.spec || '(any)'}`).join('; '))));
+  return drift.rows.map((entry) => openableRow(
+    [nameCell(`${entry.name} (${entry.ecosystem})`),
+      element('span', `status status-${entry.severity}`, SEVERITY_WORDS[entry.severity] || entry.severity)],
+    element('span', 'muted', entry.pins.map((pin) => `${pin.project} ${pin.spec || '(any)'}`).join('; '))));
 }
 
 export function portRows({ ports, scanned }) {
@@ -88,7 +88,7 @@ export function faultCount(state) {
 
 // What goes inside one check's section.
 export function checkNodes(check, report, scanned) {
-  const title = element('h2', null, check.title);
+  const title = element('h3', null, check.title);
   title.id = `${check.id}-title`;
   const list = element('div', 'rows');
   list.append(...check.rows(report, scanned));

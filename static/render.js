@@ -1,7 +1,7 @@
 // Turns the state document into rows. Text goes in with textContent only, and a link is
 // made only for an http or https address, so nothing a repository says can run as script.
 
-import { button, element, empty, headRow, nameCell, row, safeLink, tabLink, withCode } from './dom.js';
+import { button, element, empty, headRow, nameCell, openableRow, row, safeLink, tabLink, withCode } from './dom.js';
 
 // A repository on one of these says nothing about its branch: it is where one is expected to be.
 const MAIN_BRANCHES = new Set(['main', 'master', 'trunk', 'develop']);
@@ -27,23 +27,36 @@ export function allClear(scanned, text) {
   return [empty(`${text} Looked at ${scanned} ${scanned === 1 ? 'repository' : 'repositories'}.`)];
 }
 
+// The services list, in the order a person needs it: what is wrong, then what runs, then what does not.
+// The heading says which, so a row only words a state that is not the usual one of its group (app.css).
+const SERVICE_GROUPS = [
+  { title: 'Needs a look', tone: 'failure', holds: (state) => state !== 'running' && state !== 'stopped' },
+  { title: 'Running', tone: 'running', holds: (state) => state === 'running' },
+  { title: 'Stopped', tone: 'stopped', holds: (state) => state === 'stopped' },
+];
+
+function serviceRow(service) {
+  const state = service.state || 'unknown';
+  const status = element('span', `status status-${state}`, STATE_WORDS[state] || state);
+  const actions = element('span', 'actions');
+  const named = (verb) => `${verb} ${service.name} in ${service.project}`;
+  if (state === 'running') actions.append(button('Stop', 'stop', { id: service.id }, named('Stop')));
+  else if (state === 'stopped' || state === 'crashed') actions.append(button('Start', 'start', { id: service.id }, named('Start')));
+  actions.append(button('Log', 'log', { id: service.id }, named('Log of')));
+  const name = element('span', 'name');
+  name.append(element('strong', null, service.name), element('span', 'muted project', ` ${service.project}`));
+  const where = service.port ? safeLink(service.url, `port ${service.port}`) : element('span', 'muted', 'no port');
+  return row(name, where, status, actions);
+}
+
 export function serviceRows({ services, scanned }) {
   if (!scanned) return [nothingScanned()];
   if (!services.length) return [empty('No services declared yet. A repository declares what it can run in .claude/launch.json: a name, a '
     + 'runtimeExecutable, its runtimeArgs and a port. Add one (the README shows the format), then press Scan again '
     + 'on the Repositories tab.')];
-  const rows = services.map((service) => {
-    const state = service.state || 'unknown';
-    const status = element('span', `status status-${state}`, STATE_WORDS[state] || state);
-    const actions = element('span', 'actions');
-    const named = (verb) => `${verb} ${service.name} in ${service.project}`;
-    if (state === 'running') actions.append(button('Stop', 'stop', { id: service.id }, named('Stop')));
-    else if (state === 'stopped' || state === 'crashed') actions.append(button('Start', 'start', { id: service.id }, named('Start')));
-    actions.append(button('Log', 'log', { id: service.id }, named('Log of')));
-    const name = element('span', 'name');
-    name.append(element('strong', null, service.name), element('span', 'muted', ` ${service.project}`));
-    const where = service.port ? safeLink(service.url, `port ${service.port}`) : element('span', 'muted', 'no port');
-    return row(name, where, status, actions);
+  const rows = SERVICE_GROUPS.flatMap((group) => {
+    const members = services.filter((service) => group.holds(service.state || 'unknown'));
+    return members.length ? [element('h4', `row-group status-${group.tone}`, group.title), ...members.map(serviceRow)] : [];
   });
   return [headRow('Service', 'Port', 'Status', ''), ...rows];
 }
@@ -86,12 +99,20 @@ function repoRow(project, githubCells) {
     element('span', null, sync), ...githubCells);
 }
 
+// Problems first: a repository that could not be read, then one with something unusual to say, then the rest.
+function repoRank(project) {
+  const git = project.git || {};
+  if (project.scan_error || git.unreadable) return 0;
+  const unusual = !MAIN_BRANCHES.has(git.branch) || git.dirty || git.ahead || git.behind || !git.remote;
+  return unusual ? 1 : 2;
+}
+
 export function repoRows({ projects, issues, roots }) {
   if (!roots.length) return [nothingScanned()];
   if (!projects.length) return [empty('No repositories found in these folders. A repository is a folder with .git, at most two folders down.')];
   const counts = issues.projects || {};
   const note = githubNote(projects, counts);
-  const rows = projects.map((project) => repoRow(project, note ? [] : [issueCell(counts[project.id])]));
+  const rows = [...projects].sort((one, other) => repoRank(one) - repoRank(other)).map((project) => repoRow(project, note ? [] : [issueCell(counts[project.id])]));
   const head = headRow('Repository', 'Branch', 'Uncommitted', 'Remote', ...(note ? [] : ['GitHub issues']));
   return [...(note ? [element('p', 'hint', note)] : []), head, ...rows];
 }
@@ -99,7 +120,7 @@ export function repoRows({ projects, issues, roots }) {
 export function hygieneRows({ hygiene, scanned }) {
   if (!hygiene.rows.length) return allClear(scanned, 'Nothing to report: every repository has a remote, and none has sat for two weeks with work left mid-way.');
   return hygiene.rows.flatMap((entry) => entry.findings.map((finding) =>
-    row(nameCell(entry.name), withCode(finding.detail), withCode(finding.why, 'muted'))));
+    openableRow([nameCell(entry.name), withCode(finding.detail)], withCode(finding.why, 'muted why'))));
 }
 
 export function changeRows({ changes, scanned }) {
@@ -112,7 +133,7 @@ export function changeRows({ changes, scanned }) {
   return rows.length ? rows : [empty('Nothing changed since the scan before this one.')];
 }
 
-const slugCell = (repo) => element('span', 'muted', repo.slug);
+const slugCell = (repo) => element('span', 'muted slug', repo.slug);
 
 // A repository that could not be read is named first, with why, so its missing issues are never taken for none.
 // Its issues from an earlier read, if any, stay listed.

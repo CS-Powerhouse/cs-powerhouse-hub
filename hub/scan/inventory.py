@@ -18,12 +18,13 @@ from pathlib import Path
 from typing import Any
 
 from hub.checks.docs import DocumentFinder
+from hub.checks.leftovers import LeftoverWork
 from hub.checks.pins import PinReader
 from hub.scan.drift import DriftDetector
 from hub.scan.folders import SKIPPED_NAMES
 from hub.scan.gitinfo import GitReader
 from hub.scan.hygiene import HygieneDetector
-from hub.scan.treewalk import is_linked_worktree
+from hub.scan.treewalk import is_linked_worktree, is_own_directory
 from hub.services.manifest import LaunchManifest
 
 #: How far below a scan folder a repository is looked for.
@@ -84,13 +85,14 @@ class Inventory:
 
     def __init__(self, git: GitReader, manifest: LaunchManifest, hygiene: HygieneDetector,
                  documents: DocumentFinder | None = None, drift: DriftDetector | None = None,
-                 pins: PinReader | None = None) -> None:
+                 pins: PinReader | None = None, leftovers: LeftoverWork | None = None) -> None:
         self._git = git
         self._manifest = manifest
         self._hygiene = hygiene
         self._documents = documents or DocumentFinder()
         self._drift = drift or DriftDetector()
         self._pins = pins or PinReader()
+        self._leftovers = leftovers or LeftoverWork()
 
     def scan(self, roots: list[Path], previous: dict[str, Any] | None = None) -> dict[str, Any]:
         """A snapshot document: every repository found, and when.
@@ -142,7 +144,7 @@ class Inventory:
         except OSError:
             return []
         return [Path(entry.path) for entry in entries
-                if entry.is_dir(follow_symlinks=False)
+                if is_own_directory(entry)
                 and not entry.name.startswith(".")
                 and entry.name.lower() not in SKIPPED_NAMES]
 
@@ -162,13 +164,15 @@ class Inventory:
     def _read(self, repository: Path, project_id: str) -> Project:
         name = repository.name
         documents = self._documents.find(repository)
+        git = self._git.read(repository)
+        hygiene = [*(self._hygiene.detect(repository) or []), *(self._leftovers.findings(repository) if git else [])]
         drift = [*(self._drift.detect(repository, documents.paths) or []), *documents.unread_findings()]
         return Project(
             id=project_id,
             name=name,
             path=str(repository),
-            git=self._git.read(repository),
-            hygiene=self._hygiene.detect(repository),
+            git=git,
+            hygiene=hygiene or None,
             services=[declaration.as_service(project_id, name, str(repository))
                       for declaration in self._manifest.declarations(repository)],
             modified_at=self._modified_at(repository),

@@ -65,7 +65,7 @@ class PinReader:
             return []
         try:
             project = tomllib.loads(_text(path)).get("project")
-        except tomllib.TOMLDecodeError as error:
+        except (ValueError, RecursionError) as error:
             _log.info("%s is not valid TOML: %s", path, error)
             return []
         dependencies = project.get("dependencies") if isinstance(project, dict) else None
@@ -79,7 +79,7 @@ class PinReader:
             return []
         try:
             manifest = json.loads(_text(path))
-        except ValueError as error:
+        except (ValueError, RecursionError) as error:
             _log.info("%s is not valid JSON: %s", path, error)
             return []
         if not isinstance(manifest, dict):
@@ -125,7 +125,12 @@ def _key(pin: dict[str, str]) -> str:
 
 
 def _agree(ecosystem: str, specs: Iterable[str]) -> bool:
-    return ecosystem == JAVASCRIPT and NpmRange.agree(specs)
+    if ecosystem != JAVASCRIPT:
+        return False
+    try:
+        return NpmRange.agree(specs)
+    except ValueError:  # a version number too long to read as an integer: show the two as differing
+        return False
 
 
 def _text(path: Path) -> str:

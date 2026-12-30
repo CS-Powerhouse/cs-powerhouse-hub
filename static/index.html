@@ -9,19 +9,34 @@
   <script type="module" src="/static/app.js"></script>
 </head>
 <body>
-  <header class="masthead masthead-home">
+  <header class="topbar" id="topbar">
     <h1 class="wordmark">CS Powerhouse <span class="brand">Hub</span> <span class="version" id="version"></span></h1>
-    <div class="about">
-      <p class="lede">Start and stop the dev services on this machine, and see every git repository's state, in one page.</p>
-      <p class="standalone">Works on its own: it does not need CS Powerhouse or any other app installed.</p>
+    <div class="menu-foot" id="menu-foot">
+      <div class="about">
+        <p class="lede">Start and stop the dev services on this machine, and see every git repository's state, in one page.</p>
+        <p class="standalone">Works on its own: it does not need CS Powerhouse or any other app installed.</p>
+      </div>
+      <nav class="pages" aria-label="Pages">
+        <a href="?setup=welcome" id="help" data-action="setup-go" data-step="welcome" title="Walk through setting up again"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.5"/><path d="M6 6.2a2 2 0 1 1 2.8 1.9c-.5.3-.8.6-.8 1.2M8 11.6v.1"/></svg><span class="name">Help</span></a>
+        <a href="/design-system" data-design-system-entry><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.5"/><path d="M8 1.5v13M8 5h4.5M8 8h6.5M8 11h4.5"/></svg><span class="name">Design system</span></a>
+      </nav>
+      <button type="button" id="nav-collapse" class="collapse" aria-expanded="true"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M9.5 4 5.5 8l4 4M13 4 9 8l4 4"/></svg><span class="name" id="nav-collapse-name">Collapse menu</span></button>
     </div>
-    <nav class="standalone" aria-label="Pages">
-      <a href="?setup=welcome" id="help" data-action="setup-go" data-step="welcome" title="Walk through setting up again">Help</a>
-      <a href="/design-system" data-design-system-entry>Design system</a>
-    </nav>
+    <div class="menu" id="menu">
+      <div class="tabs" id="tablist" role="tablist" aria-label="Sections">
+        <button type="button" role="tab" id="tab-services" data-tab="services" aria-controls="panel-services" aria-selected="true"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect x="2" y="2.5" width="12" height="4.5" rx="1"/><rect x="2" y="9" width="12" height="4.5" rx="1"/><path d="M4.5 4.75h.5M4.5 11.25h.5"/></svg><span class="name">Services</span></button>
+        <button type="button" role="tab" id="tab-repositories" data-tab="repositories" aria-controls="panel-repositories" aria-selected="false" tabindex="-1"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 3-7 1.5-7 4"/></svg><span class="name">Repositories</span></button>
+        <button type="button" role="tab" id="tab-checks" data-tab="checks" aria-controls="panel-checks" aria-selected="false" tabindex="-1"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M1.5 8h3l2-4.5 3 9 2-4.5h3"/></svg><span class="name">Checks</span> <span id="checks-count" class="tab-count" hidden></span></button>
+        <button type="button" role="tab" id="tab-folders" data-tab="folders" aria-controls="panel-folders" aria-selected="false" tabindex="-1"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M1.5 4a1 1 0 0 1 1-1h3.5l1.5 2h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"/></svg><span class="name">Folders</span></button>
+      </div>
+    </div>
+  </header>
+
+  <div class="page">
+  <div class="status-band">
     <p id="answer" class="answer">Reading this machine…</p>
     <ul id="summary" class="summary" aria-label="Summary"></ul>
-  </header>
+  </div>
 
   <p id="notice" class="notice" role="status" aria-live="polite" hidden></p>
 
@@ -29,57 +44,66 @@
     <div id="setup-body"></div>
   </section>
 
-  <div class="tabs" id="tablist" role="tablist" aria-label="Sections">
-    <button type="button" role="tab" id="tab-services" data-tab="services" aria-controls="panel-services" aria-selected="true">Services</button>
-    <button type="button" role="tab" id="tab-repositories" data-tab="repositories" aria-controls="panel-repositories" aria-selected="false" tabindex="-1">Repositories</button>
-    <button type="button" role="tab" id="tab-checks" data-tab="checks" aria-controls="panel-checks" aria-selected="false" tabindex="-1">Checks <span id="checks-count" class="tab-count" hidden></span></button>
-    <button type="button" role="tab" id="tab-folders" data-tab="folders" aria-controls="panel-folders" aria-selected="false" tabindex="-1">Folders</button>
-  </div>
-
   <main id="main">
     <div class="panel" role="tabpanel" id="panel-services" aria-labelledby="tab-services">
-      <section aria-labelledby="services-title">
+      <div class="view-head">
         <h2 id="services-title">Services</h2>
-        <p class="hint">Each repository's <code>.claude/launch.json</code> declares what it can run.</p>
+        <p class="purpose">What each repository's <code>.claude/launch.json</code> says it can run.</p>
+      </div>
+      <section aria-labelledby="services-title">
+        <div id="find-services" class="find" hidden></div>
         <div id="services" class="rows rows-services"></div>
       </section>
 
       <section aria-labelledby="log-title" id="log-section" hidden>
-        <h2 id="log-title">Log</h2>
-        <div class="toolbar"><button type="button" id="close-log">Close log</button></div>
+        <div class="section-head">
+          <h3 id="log-title">Log</h3>
+          <button type="button" id="close-log">Close log</button>
+        </div>
         <pre id="log" class="log" tabindex="0"></pre>
       </section>
     </div>
 
     <div class="panel" role="tabpanel" id="panel-repositories" aria-labelledby="tab-repositories" hidden>
-      <div class="toolbar">
-        <button type="button" id="scan">Scan again</button>
-        <button type="button" id="refresh-issues">Refresh GitHub issues</button>
-        <span id="scanned-at" class="muted"></span>
-      </div>
-      <div class="tabs" id="repo-views" role="tablist" aria-label="Repository views">
-        <button type="button" role="tab" id="tab-list" data-view="list" aria-controls="panel-list" aria-selected="true">List</button>
-        <button type="button" role="tab" id="tab-changes" data-view="changes" aria-controls="panel-changes" aria-selected="false" tabindex="-1">Changes</button>
-        <button type="button" role="tab" id="tab-issues" data-view="issues" aria-controls="panel-issues" aria-selected="false" tabindex="-1">Issues</button>
+      <div class="view-head">
+        <h2>Repositories</h2>
+        <div class="tabs" id="repo-views" role="tablist" aria-label="Repository views">
+          <button type="button" role="tab" id="tab-list" data-view="list" aria-controls="panel-list" aria-selected="true">List</button>
+          <button type="button" role="tab" id="tab-changes" data-view="changes" aria-controls="panel-changes" aria-selected="false" tabindex="-1">Changes</button>
+          <button type="button" role="tab" id="tab-issues" data-view="issues" aria-controls="panel-issues" aria-selected="false" tabindex="-1">Issues</button>
+        </div>
+        <p class="purpose">A blank cell is the usual state.</p>
+        <div class="view-actions">
+          <span id="scanned-at" class="muted"></span>
+          <button type="button" id="scan" class="primary">Scan again</button>
+          <button type="button" id="refresh-issues">Refresh GitHub issues</button>
+        </div>
       </div>
 
       <div role="tabpanel" id="panel-list" aria-labelledby="tab-list">
-        <p class="hint">A row shows only what is unusual. Blank means main, nothing uncommitted, in step, no open issues.</p>
+        <div id="find-repos" class="find" hidden></div>
         <div id="repos" class="rows rows-repos"></div>
       </div>
 
       <div role="tabpanel" id="panel-changes" aria-labelledby="tab-changes" hidden>
         <p class="hint">What changed since the scan before this one.</p>
+        <div id="find-changes" class="find" hidden></div>
         <div id="changes" class="rows"></div>
       </div>
 
       <div role="tabpanel" id="panel-issues" aria-labelledby="tab-issues" hidden>
         <p class="hint">Open issues, read with the GitHub CLI (<code>gh</code>) when you press Refresh; nothing else leaves this machine.</p>
+        <div id="find-issues" class="find" hidden></div>
         <div id="issues" class="rows"></div>
       </div>
     </div>
 
     <div class="panel" role="tabpanel" id="panel-checks" aria-labelledby="tab-checks" hidden>
+      <div class="view-head">
+        <h2>Checks</h2>
+        <p class="purpose">What needs attention across your repositories.</p>
+      </div>
+      <div id="find-checks" class="find" hidden></div>
       <section id="hygiene" class="check" aria-labelledby="hygiene-title"></section>
       <section id="drift" class="check" aria-labelledby="drift-title"></section>
       <section id="packages" class="check" aria-labelledby="packages-title"></section>
@@ -88,23 +112,29 @@
     </div>
 
     <div class="panel" role="tabpanel" id="panel-folders" aria-labelledby="tab-folders" hidden>
+      <div class="view-head">
+        <h2>Folders</h2>
+        <p class="purpose">Where the Hub looks, and how fresh each answer is.</p>
+      </div>
       <section aria-labelledby="roots-title">
-        <h2 id="roots-title">Folders to scan</h2>
+        <h3 id="roots-title">Folders to scan</h3>
         <p class="hint">Repositories are found up to two folders below each one.</p>
         <form id="add-root" class="toolbar">
           <label for="root-path">Folder</label>
           <input id="root-path" name="path" type="text" placeholder="C:\code" autocomplete="off" required>
           <button type="submit">Add folder</button>
         </form>
+        <div id="find-roots" class="find" hidden></div>
         <div id="roots" class="rows"></div>
       </section>
 
       <section aria-labelledby="freshness-title">
-        <h2 id="freshness-title">Last checked</h2>
+        <h3 id="freshness-title">Last checked</h3>
         <p class="hint">When each answer on this page was last read, and what refreshes it.</p>
         <div id="freshness" class="rows"></div>
       </section>
     </div>
   </main>
+  </div>
 </body>
 </html>

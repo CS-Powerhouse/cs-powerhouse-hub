@@ -3,7 +3,8 @@
 A service's state comes from one look at the machine per build: which ports are
 listened on, and which process holds each. A port held by a process this app can tie
 to the service is "running"; held by anything else, "occupied"; free, "stopped", or
-"crashed" when the app saw a process it started end on its own.
+"crashed" when the app saw a process it started end on its own. On a busy machine the
+holder may not be described in time; the process this app started is then still its own.
 """
 
 from __future__ import annotations
@@ -43,6 +44,8 @@ class LaunchRecords(Protocol):
     def records(self) -> dict[str, Any]: ...
 
     def crashes(self) -> dict[str, Any]: ...
+
+    def detect_exits(self, listening: dict[int, Any] | None = None) -> list[str]: ...
 
 
 class StateBuilder:
@@ -85,6 +88,7 @@ class StateBuilder:
             return [{**service, "state": UNKNOWN} for service in services]
         held = {listening[service["port"]] for service in services if service.get("port") in listening}
         described = self._processes.describe(sorted(held)) if held else {}
+        self._launches.detect_exits(listening)  # else a service that ended on its own reads as stopped, or running
         records = self._launches.records()
         crashes = self._launches.crashes()
         return [{**service, "state": self._state(service, listening, described, records, crashes)}
@@ -100,6 +104,6 @@ class StateBuilder:
                 return RUNNING
             return CRASHED if service["id"] in crashes else STOPPED
         process = described.get(pid)
-        if record and record.get("pid") == pid and OwnershipResolver.matches_record(process, record):
+        if record and record.get("pid") == pid and (process is None or OwnershipResolver.matches_record(process, record)):
             return RUNNING
         return RUNNING if OwnershipResolver.matches_service(process, service) else OCCUPIED
