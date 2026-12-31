@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import subprocess
 import time
+from collections.abc import Iterable
 from typing import Any
 
 from sturdykit.quiet import NO_WINDOW
@@ -95,30 +96,80 @@ class ProcessStopper:
         cls,
         service: dict[str, Any] | None,
         records: dict[str, Any],
+        rivals: Iterable[dict[str, Any]] = (),
     ) -> list[int] | None:
         """Every PID on this service's port that is provably ours.
 
         This is what makes Stop work on something started outside the hub -- by
         hand, or by the project's own script. Ownership is verified first, so
         the dashboard can never be talked into killing an unrelated process
-        that merely happens to be holding the port.
+        that merely happens to be holding the port, or one the Hub launched as
+        a different service. ``rivals`` are the other declared services, as
+        `OwnershipResolver.matches_service` takes them.
         """
         if not service or not service.get("port"):
             return None
         holders = ProcessProbe.port_holders(service["port"])
         if not holders:
             return []
-        described = ProcessProbe.describe(holders)
+        described = cls.describe_for(holders, service["id"], records)
         record = records.get(service["id"])
+        rivals = list(rivals)
         ours = []
         for pid in holders:
             process = described.get(pid)
-            if (OwnershipResolver.matches_service(process, service)
+            if cls.belongs_to_another(pid, service, records, described):
+                continue
+            if (OwnershipResolver.matches_service(process, service, rivals)
                     or cls.is_recorded_pid(process, record, pid)
                     or (cls.inherited_the_port(process, described)
                         and cls.bound_by_parent(process, service["port"]))):
                 ours.append(pid)
         return ours
+
+    @staticmethod
+    def describe_for(pids: list[int], service_id: str, records: dict[str, Any]) -> dict[int, dict]:
+        """Describe the port's holders, with their ancestors when another launch could be one of them."""
+        if any(key != service_id for key in records):
+            return ProcessProbe.describe_all()
+        return ProcessProbe.describe(pids)
+
+    @classmethod
+    def belongs_to_another(
+        cls,
+        pid: int,
+        service: dict[str, Any],
+        records: dict[str, Any],
+        processes: dict[int, Any],
+    ) -> bool:
+        """Is this process, or the launch it descends from, recorded for a different service?
+
+        The nearest recorded launch above the process decides. The port is
+        often held by a child of the recorded PID (a virtual environment's
+        `python.exe` starts the real one), so the PID alone is not enough.
+        A launcher that has exited still names its children as their parent.
+        """
+        own = records.get(service["id"])
+        others = [record for key, record in records.items() if key != service["id"]]
+        seen: set[int] = set()
+        current = processes.get(pid)
+        while others and current and pid not in seen:
+            seen.add(pid)
+            if cls.is_recorded_pid(current, own, pid):
+                return False
+            if any(cls.is_recorded_pid(current, record, pid) for record in others):
+                return True
+            parent_id = current.get("parent")
+            parent = processes.get(parent_id)
+            if not parent:
+                return (not OwnershipResolver.owns(current, service.get("path"))
+                        and any(record.get("pid") == parent_id
+                                and OwnershipResolver.matches_record(current, record) for record in others))
+            # A parent younger than its child is a stranger that was given the dead parent's PID.
+            if (parent.get("created") or 0) > (current.get("created") or float("inf")):
+                return False
+            pid, current = parent_id, parent
+        return False
 
     @staticmethod
     def is_recorded_pid(

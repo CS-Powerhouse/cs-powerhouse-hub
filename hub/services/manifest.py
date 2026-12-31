@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -52,6 +52,8 @@ class ServiceDeclaration:
     url: str | None = None
     health: str | None = None
     depends_on: tuple[str, ...] = field(default_factory=tuple)
+    #: Added to the id of a name that differs from an earlier one only by case.
+    id_suffix: str = ""
 
     @classmethod
     def from_entry(cls, entry: Any) -> ServiceDeclaration | None:
@@ -108,7 +110,7 @@ class ServiceDeclaration:
     def as_service(self, project_id: str, project_name: str, project_path: str) -> dict[str, Any]:
         """The record the shared process modules take (supervisor, launcher, ownership)."""
         return {
-            "id": f"{project_id}::{self.name.lower()}",
+            "id": f"{project_id}::{self.name.lower()}{self.id_suffix}",
             "name": self.name,
             "tier": SUPERVISED,
             "source": "/".join(MANIFEST),
@@ -138,7 +140,26 @@ class LaunchManifest:
             declaration = ServiceDeclaration.from_entry(entry)
             if declaration:
                 found.append(declaration)
-        return found
+        return self._told_apart(found)
+
+    @staticmethod
+    def _told_apart(found: list[ServiceDeclaration]) -> list[ServiceDeclaration]:
+        """Gives each declaration an id of its own. Ids and log file names ignore case, so "Web" and "web"
+        would otherwise be one service; the first keeps the plain id."""
+        taken = {each.name.lower() for each in found}
+        seen: set[str] = set()
+        told = []
+        for declaration in found:
+            name = declaration.name.lower()
+            if name in seen:
+                number = 2
+                while f"{name}~{number}" in taken:
+                    number += 1
+                taken.add(f"{name}~{number}")
+                declaration = replace(declaration, id_suffix=f"~{number}")
+            seen.add(name)
+            told.append(declaration)
+        return told
 
     @staticmethod
     def _read(path: Path) -> dict[str, Any]:

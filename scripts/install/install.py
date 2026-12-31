@@ -33,6 +33,7 @@ from pathlib import Path
 SOURCE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(SOURCE))
 
+from hub.datalock import DataFolderLock  # noqa: E402 - standard library only
 from hub.identity import PRODUCT_NAME  # noqa: E402 - the name lives in one file; found through the line above
 from hub.process import winjob  # noqa: E402 - needs only the standard library, so it runs before anything is installed
 from hub.settings import DATA_DIR_VARIABLE, SettingsReader  # noqa: E402
@@ -55,6 +56,8 @@ GIT_DOWNLOAD = "https://git-scm.com/download/win"
 _LOOPBACK_TIMEOUT_SECONDS = 1.0
 #: Waits between tries at a launch record another program holds; an antivirus scan or a backup lets go within these.
 _RECORD_RETRY_DELAYS = (0.05, 0.15, 0.4, 1.0)
+#: Waits between tries at moving a folder into place: an antivirus scan of new files lets go within these.
+_RENAME_DELAYS = (0.2, 0.5, 1.0, 2.0)
 #: The longest the download of the requirements may take before the install gives up and says so.
 _DOWNLOAD_TIMEOUT_SECONDS = 900
 #: Named when the download fails: the places `requirements.txt` is fetched from (the app's one dependency
@@ -168,7 +171,6 @@ class Installer:
             shutil.rmtree(staging, ignore_errors=True)
             if not existed and target.is_dir() and not any(target.iterdir()):
                 target.rmdir()
-        self._installation.marker.write_text(f"{PRODUCT_NAME} is installed in this folder.\n", encoding="utf-8")
         self._write_launcher(with_environment)
         self._write_shortcut()
         return self._installation
@@ -249,9 +251,13 @@ class Installer:
     def _require_hub_stopped(self) -> None:
         """Refuses while the Hub is running: its program and environment files are in use and cannot be replaced.
 
-        Running means the pid its launch record names is alive and its port accepts a connection; a record
-        left by a Hub that was closed, or whose pid another program has since taken, does not count. Also
-        refuses when the record exists but cannot be read."""
+        Running means a copy holds its place on the data folder, or (an earlier version holds none) the pid
+        the launch record names is alive and its port accepts a connection; a record left by a Hub that was
+        closed, or whose pid another program has since taken, does not count. Also refuses when the record
+        exists but cannot be read."""
+        if DataFolderLock.held(self._data_dir):
+            raise InstallError(f"{PRODUCT_NAME} is running. Stop it first: close each of its console windows or "
+                               "press Ctrl-C there, or end the 'python' process in Task Manager, then run this again")
         text = self._launch_record_text()
         if text is None:
             return
@@ -289,8 +295,11 @@ class Installer:
                    "-r", str(staging / PROGRAM_FOLDER / "requirements.txt")], hint=DOWNLOAD_HINT)
 
     def _swap_in(self, staging: Path) -> None:
-        """Moves each built folder into place, the old one aside first, and puts the old ones back if any step fails."""
+        """Moves each built folder into place, the old one aside first, and marks the folder as installed.
+
+        If any step fails, what this run placed is taken away again and the old folders are put back."""
         retired: list[tuple[Path, Path]] = []
+        placed: list[Path] = []
         try:
             for name in (PROGRAM_FOLDER, ENVIRONMENT_FOLDER):
                 built, live = staging / name, self._installation.target / name
@@ -299,10 +308,16 @@ class Installer:
                 if live.exists():
                     old = live.with_name(f"{name}.old")
                     shutil.rmtree(old, ignore_errors=True)
-                    live.rename(old)
+                    self._move(live, old)
                     retired.append((live, old))
-                built.rename(live)
+                    self._move(built, live)
+                else:
+                    self._move(built, live)
+                    placed.append(live)
+            self._installation.marker.write_text(f"{PRODUCT_NAME} is installed in this folder.\n", encoding="utf-8")
         except OSError as error:
+            for live in placed:  # nothing stood here before this run
+                shutil.rmtree(live, ignore_errors=True)
             stuck = self._put_back(retired)
             if stuck:
                 raise OSError(f"{error}; and the earlier copy could not be put back, so it is still in "
@@ -310,6 +325,17 @@ class Installer:
             raise
         for _live, old in retired:
             shutil.rmtree(old, ignore_errors=True)
+
+    @staticmethod
+    def _move(source: Path, destination: Path) -> None:
+        for delay in (*_RENAME_DELAYS, None):
+            try:
+                source.rename(destination)
+                return
+            except PermissionError:
+                if delay is None:
+                    raise
+                time.sleep(delay)
 
     @staticmethod
     def _put_back(retired: list[tuple[Path, Path]]) -> list[Path]:

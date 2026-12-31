@@ -13,14 +13,17 @@ at the machine's ports; the page paints it. Buttons go the other way, as `POST /
 | Package | Its one job |
 |---|---|
 | `hub/settings.py`, `hub/identity.py` | What one launch runs with (port, data folder, token), and what this edition is called. Read once, passed in. |
+| `hub/datalock.py` | The lock each running copy holds on its data folder, which the installer looks for. |
 | `hub/http/` | The HTTP surface: the launch's wiring (`server.py`), routes and static files (`routes.py`), the per-launch token (`token.py`). No operation's logic lives here. |
 | `hub/app.py`, `hub/state.py` | `HubApp` is every operation the page can ask for; `StateBuilder` is the one document the page renders. |
 | `hub/data/` | The documents kept in the data folder, each written whole so a crash leaves the previous copy. |
 | `hub/scan/` | Finding repositories and reading them: git state, hygiene, documents that drifted, GitHub issue counts, what changed between scans. |
-| `hub/services/` | Reading a repository's `.claude/launch.json`, writing its first one, and asking the GitHub CLI. |
+| `hub/services/` | Reading a repository's `.claude/launch.json`, writing its first one, re-reading a command that had something hidden (`runnable.py`), and asking the GitHub CLI. |
 | `hub/process/` | Starting, stopping and recognizing the services: job objects, sockets, process ownership, logs. |
-| `hub/checks/` | Checks across repositories: package pins, contested ports, test reports, when each answer was read. |
-| `static/` | The page: `dom.js` builds elements, `render.js` and `checks.js` turn state into rows, `app.js` wires them to the API. |
+| `hub/exposed/` | Finding secrets where they can leak: the rules (`rules.py`), the bounded read of one repository (`finder.py`), and hiding a value in anything shown or saved (`redact.py`). A finding never carries the value. |
+| `hub/checks/` | Checks across repositories: package pins, contested ports, test reports, when each answer was read, and the ranked alert list made from all of them, with the exposed secrets the scan found. |
+| `hub/work/` | Tasks and ideas: the rules, the one SQLite file and its versions, and export and import. |
+| `static/` | The page: `dom.js` builds elements, `render.js`, `checks.js` and `work-render.js` turn state into rows, `work.js` runs the Tasks tab, `app.js` wires them to the API. |
 
 ## Rules the code keeps
 

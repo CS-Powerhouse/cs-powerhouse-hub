@@ -17,7 +17,8 @@ _PATHS = ("/", "/index.html", "/static/app.js", "/static/", "/static/..%2f..%2fR
           "/static/\x00", "/static/CON", "/static/" + "a" * 3000, "//[", "http://[x/api/scan", "/api/health",
           "/api/state", "/api/services/log?id=a&offset=0", "/api/services/log?offset=" + "9" * 5000,
           "/api/services/suggest?id=a", "/api/scan", "/api/roots/add", "/api/services/start",
-          "/api/services/declare", "/api/issues/refresh", "*", "?", "/%ff")
+          "/api/services/declare", "/api/issues/refresh", "*", "?", "/%ff", "/api/work/export", "/api/work/import",
+          "/api/tasks/add", "/api/tasks/update", "/api/tasks/steps/set", "/api/ideas/promote")
 _BODY = {"path": "C:/code", "id": "app::web", "name": "web", "program": "node", "args": "server.js", "port": 8100}
 _HEADERS = ("Origin: http://evil.example", "Sec-Fetch-Site: cross-site", "Content-Length: -1",
             "Content-Length: nan", "Content-Length: " + "9" * 30, "Transfer-Encoding: chunked",
@@ -29,6 +30,10 @@ def _app() -> mock.Mock:
     for name in ("state", "log", "suggest_service", "github_status", "scan", "add_root", "remove_root",
                  "start", "stop", "declare_service", "refresh_issues"):
         getattr(app, name).return_value = {"ok": True}
+    # The work list is set up in `HubApp.__init__`, so `spec` does not know it; its own values are fuzzed in test_work.py.
+    app.work = mock.Mock()
+    app.work.transfer.export.return_value = {"ok": True}
+    app.work.transfer.import_file.return_value = {"ok": True}
     return app
 
 

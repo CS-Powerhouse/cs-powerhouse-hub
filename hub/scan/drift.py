@@ -30,6 +30,12 @@ precision matters more here than coverage.
   to a `#fragment` of one, that no longer has it -- the file survived a split,
   the section did not. The rules for what counts are `sectionrefs.py`'s, not
   restated here.
+
+A document is somebody else's text, so two limits hold. No link is followed out
+of the repository, and none by a path that could name another machine: asking
+whether `\\\\host\\share` exists contacts the host. And one project's documents
+get `DOCUMENT_BUDGET_SECONDS`; whatever is left when they run out is reported as
+not read, never as clean.
 """
 
 from __future__ import annotations
@@ -37,7 +43,7 @@ from __future__ import annotations
 import os
 import re
 import time
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
@@ -47,6 +53,9 @@ from hub.scan.gitrun import GitCommand
 from hub.scan.sectionrefs import SectionPointerCheck, without_code
 
 MAX_FILE_BYTES = 200_000
+
+#: How long one project's documents may take, git's blame included.
+DOCUMENT_BUDGET_SECONDS = 30
 
 #: How long a "not built yet" claim may stand before it is worth re-reading.
 PROMISE_STALE_DAYS = 30
@@ -77,31 +86,60 @@ _LEAD_IN_CHARS = 40
 #: A markdown link to somewhere in this repo. Absolute URLs, mail links and
 #: in-page anchors are somebody else's problem; a bare relative target is a
 #: promise that the file is here.
-_LINK = re.compile(r"\[[^\]]*\]\(([^)\s#]+)(?:#([^)\s]*))?\)")
+_LINK = re.compile(r"\[[^\[\]]{0,1000}\]\(([^)\s#]{1,1000})(?:#([^)\s]{0,1000}))?\)")
 _MARKDOWN_SUFFIXES = (".md", ".markdown")
 _EXTERNAL = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|//|#)", re.I)
+#: A drive or a stream name, once percent escapes are undone. With a backslash, it is never a link to follow.
+_DRIVE = re.compile(r"^/*[a-z]:", re.I)
 
 
 class DriftDetector:
     """Reads one project's docs and reports claims that no longer hold."""
 
-    def __init__(self, sections: SectionPointerCheck | None = None, git: GitCommand | None = None) -> None:
+    def __init__(self, sections: SectionPointerCheck | None = None, git: GitCommand | None = None,
+                 budget: float = DOCUMENT_BUDGET_SECONDS, clock: Callable[[], float] = time.monotonic) -> None:
         self._sections = sections or SectionPointerCheck()
         self._git = git or GitCommand(BLAME_TIMEOUT_SECONDS)
+        self._budget = budget
+        self._clock = clock
 
     def detect(self, path: Path, doc_paths: dict[str, str] | None) -> list[dict[str, Any]] | None:
         findings: list[dict[str, Any]] = []
+        deadline = self._clock() + self._budget
+
+        def out_of_time() -> bool:
+            return self._clock() > deadline
+
+        unread: list[tuple[str, str]] = []
         for label, relative in sorted((doc_paths or {}).items()):
             if not str(relative).lower().endswith(".md"):
+                continue
+            if out_of_time():
+                unread.append((label, relative))
                 continue
             document = path / relative
             text = self._read(document)
             if not text:
                 continue
-            findings.extend(self._broken_links(path, document, label, relative, text))
-            findings.extend(self._aged_promises(document, label, relative, text))
-            findings.extend(self._moved_sections(document, label, relative, text))
+            findings.extend(self._broken_links(path, document, label, relative, text, out_of_time))
+            if not out_of_time():
+                findings.extend(self._aged_promises(document, label, relative, text))
+                findings.extend(self._moved_sections(document, label, relative, text, out_of_time))
+            # Each step stops short once time is up, so this one was read in part at most.
+            if out_of_time():
+                unread.append((label, relative))
+        findings.extend(self._not_read(unread))
         return findings or None
+
+    def _not_read(self, unread: list[tuple[str, str]]) -> Iterator[dict[str, Any]]:
+        for label, relative in unread:
+            yield {
+                "kind": "not-read",
+                "doc": label,
+                "doc_path": relative,
+                "detail": relative,
+                "why": f"not checked in full: this project's documents passed {self._budget:g}s",
+            }
 
     @staticmethod
     def _exists_as_written(base: Path, target: str) -> bool:
@@ -112,8 +150,8 @@ class DriftDetector:
         that is broken for everyone reading the repository online.
         """
         current = base
-        for part in Path(target).parts:
-            if part in (".", "/", "\\"):
+        for part in target.split("/"):
+            if part in ("", "."):
                 continue
             if part == "..":
                 current = current.parent
@@ -121,17 +159,49 @@ class DriftDetector:
             try:
                 if part not in os.listdir(current):
                     return False
+                current = current / part
+                # A link to another machine is not opened, so it cannot be vouched for.
+                if os.path.islink(current) and os.readlink(current).removeprefix("\\\\?\\").startswith(("\\\\", "UNC")):
+                    return False
             except OSError:
                 return False
-            current = current / part
         return True
 
-    def _broken_links(self, root: Path, document: Path, label: str, relative: str,
-                      text: str) -> Iterator[dict[str, Any]]:
+    @staticmethod
+    def _followable(target: str) -> bool:
+        """Whether a link's target can be looked up at all without leaving this machine's own tree."""
+        return not ("\\" in target or "\0" in target or _DRIVE.match(target))
+
+    @staticmethod
+    def _within(root: Path, path: str) -> bool:
+        """Whether `path` is inside `root` once its `..` are worked out, decided on the text alone."""
+        top = os.path.normcase(os.path.abspath(root))
+        inside = os.path.normcase(os.path.abspath(path))
+        return inside == top or inside.startswith(top.rstrip(os.sep) + os.sep)
+
+    def _readings(self, root: Path, document: Path, target: str) -> Iterator[tuple[Path, str]]:
+        """(folder, path under it) for each way a link may be read that stays inside the repository."""
+        bases = (root, document.parent) if target.startswith("/") else (document.parent, root)
+        for written in dict.fromkeys((target, unquote(target))):
+            if not self._followable(written):
+                continue
+            for base in bases:
+                relative = written.lstrip("/")
+                if self._within(root, os.path.join(base, relative)):
+                    yield base, relative
+
+    def _leads_outside(self, root: Path, document: Path, target: str) -> bool:
+        """A well-formed link to somewhere above the repository: not this check's to judge."""
+        return self._followable(unquote(target)) and not any(self._readings(root, document, target))
+
+    def _broken_links(self, root: Path, document: Path, label: str, relative: str, text: str,
+                      out_of_time: Callable[[], bool]) -> Iterator[dict[str, Any]]:
         seen: set[tuple[str, str]] = set()
         missing: set[str] = set()
         prose = without_code(text)
         for match in _LINK.finditer(text):
+            if out_of_time():
+                return
             target, fragment = match.group(1).strip(), match.group(2) or ""
             # A link with a fragment is often an example of one, so it counts only outside code.
             if match.group(2) is not None:
@@ -141,6 +211,8 @@ class DriftDetector:
             if not target or _EXTERNAL.match(target) or (target, fragment) in seen:
                 continue
             seen.add((target, fragment))
+            if self._leads_outside(root, document, target):
+                continue
             found = self._linked_file(root, document, target)
             if found is None:
                 if target in missing or self._is_site_route(root, target):
@@ -166,11 +238,9 @@ class DriftDetector:
 
     def _linked_file(self, root: Path, document: Path, target: str) -> Path | None:
         """What a link opens: beside the document, which is what a reader's click does, or from the root."""
-        bases = (root, document.parent) if target.startswith("/") else (document.parent, root)
-        for written in dict.fromkeys((target, unquote(target))):
-            for base in bases:
-                if self._exists_as_written(base, written):
-                    return base / written.lstrip("/")
+        for base, written in self._readings(root, document, target):
+            if self._exists_as_written(base, written):
+                return base / written
         return None
 
     @staticmethod
@@ -182,11 +252,13 @@ class DriftDetector:
         repository root. An Astro page is `src/pages/<route>` as a folder or a
         `.astro`/`.md` file; a static asset is under `public/`.
         """
-        if not target.startswith("/") or target.startswith("//"):
+        if not target.startswith("/") or target.startswith("//") or not DriftDetector._followable(unquote(target)):
             return False
         route = target.strip("/").split("#", 1)[0].split("?", 1)[0]
         if not route:
             return True
+        if ".." in route.split("/"):
+            return False
         pages = root / "src" / "pages" / route
         return (pages.is_dir() or pages.with_suffix(".astro").is_file()
                 or pages.with_suffix(".md").is_file() or (root / "public" / route).exists())
@@ -233,8 +305,9 @@ class DriftDetector:
                 written[line] = float(row.split()[1])
         return written
 
-    def _moved_sections(self, document: Path, label: str, relative: str, text: str) -> Iterator[dict[str, Any]]:
-        for pointer in self._sections.broken(document, text):
+    def _moved_sections(self, document: Path, label: str, relative: str, text: str,
+                        out_of_time: Callable[[], bool]) -> Iterator[dict[str, Any]]:
+        for pointer in self._sections.broken(document, text, out_of_time):
             yield {
                 "kind": "moved-section",
                 "doc": label,

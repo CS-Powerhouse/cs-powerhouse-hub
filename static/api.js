@@ -77,6 +77,15 @@ export class HubApi {
     return this.request('GET', '/api/github/status');
   }
 
+  // A change to tasks or ideas: `name` is the route after /api/.
+  change(name, body) {
+    return this.request('POST', `/api/${name}`, body);
+  }
+
+  exportWork() {
+    return this.request('GET', '/api/work/export');
+  }
+
   log(id, offset) {
     return this.request('GET', `/api/services/log?id=${encodeURIComponent(id)}&offset=${offset}`);
   }

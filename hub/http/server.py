@@ -19,6 +19,7 @@ from sturdykit.loopback import LOCAL_HOST
 from hub import REPO_ROOT
 from hub.app import HubApp
 from hub.data.store import Store
+from hub.datalock import DataFolderLock
 from hub.http.design_system import DesignSystemPage
 from hub.http.routes import ApiRoutes, StaticFiles, handler_for
 from hub.http.token import LaunchToken, RequestGuard
@@ -29,6 +30,7 @@ from hub.scan.gitinfo import GitReader
 from hub.scan.hygiene import HygieneDetector
 from hub.scan.inventory import Inventory
 from hub.services.manifest import LaunchManifest
+from hub.services.runnable import RunnableServices
 from hub.settings import Settings
 from hub.state import StateBuilder
 
@@ -47,6 +49,13 @@ class ExclusiveServer(ThreadingHTTPServer):
 
     allow_reuse_address = False
     daemon_threads = True
+    #: This copy's place on its data folder, which the installer looks for; given up when the server closes.
+    data_lock: DataFolderLock | None = None
+
+    def server_close(self) -> None:
+        super().server_close()
+        if self.data_lock:
+            self.data_lock.release()
 
 
 class StartupError(OSError):
@@ -92,7 +101,9 @@ class LaunchBuilder:
     def build(self) -> Launch:
         store = Store(self._settings.data_dir)
         try:
-            supervisor = Supervisor(store)  # makes the folder for service logs, so a bad data folder fails here
+            # Makes the folder for service logs, so a bad data folder fails here.
+            runnable = RunnableServices()
+            supervisor = Supervisor(store, declared=lambda: runnable.every(store.declared_services()))
         except OSError as error:
             raise DataFolderError(store.directory, error) from error
         app = HubApp(
@@ -110,6 +121,7 @@ class LaunchBuilder:
         except OSError as error:
             raise PortError(self._settings.port, error) from error
         port = int(server.server_address[1])
+        server.data_lock = DataFolderLock.take(store.directory)
         files = StaticFiles(self._static_dir, DesignSystemPage(self._settings.design_system_page))
         server.RequestHandlerClass = handler_for(ApiRoutes(app), RequestGuard(token, port), files)
         url = token.launch_url(f"http://{LOCAL_HOST}:{port}")

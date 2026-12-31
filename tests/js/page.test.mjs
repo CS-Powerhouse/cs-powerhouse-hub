@@ -11,10 +11,10 @@ const { LogView } = await import('../../static/logview.js');
 const { formatWhen } = await import('../../static/dates.js');
 const { issueRefreshNotice } = await import('../../static/notices.js');
 const { hygieneRows, issueRows, repoRows, serviceRows } = await import('../../static/render.js');
-const { CHECKS, checkNodes, driftRows, testRows } = await import('../../static/checks.js');
+const { CHECKS, checkNodes, driftRows, secretRows, testRows } = await import('../../static/checks.js');
 const { answerText, bandItems, bandNodes, paintFaultCount, summarize } = await import('../../static/summary.js');
 const { TabSet } = await import('../../static/tabs.js');
-const { PendingKeys } = await import('../../static/pending.js');
+const { ActionCount, PendingKeys } = await import('../../static/pending.js');
 const { ApiError, HubApi } = await import('../../static/api.js');
 
 // The rows of a drawn list, without its column names and notes, and the names themselves.
@@ -120,7 +120,7 @@ test('when no repository is on GitHub the list says so once at its top, not on e
   const rows = bodyRows(drawn);
   // Then one line above the rows says it, there is no GitHub column, and no row repeats it
   assert.equal(drawn[0].textContent, 'None of these 2 repositories is on GitHub.');
-  assert.deepEqual(columns(drawn), ['Repository', 'Branch', 'Uncommitted', 'Remote']);
+  assert.deepEqual(columns(drawn), ['Repository', 'Branch', 'Uncommitted', 'Remote', 'Tasks']);
   assert.equal(rows.length, 2);
   rows.forEach((rowNode) => assert.doesNotMatch(rowNode.textContent, /GitHub/));
 });
@@ -143,7 +143,7 @@ test('the repository list names its columns', () => {
   const projects = [{ id: 'app', name: 'app', git: { branch: 'main' } }];
   const issues = { projects: { app: { open: 1, url: 'https://github.com/o/app/issues' } } };
   assert.deepEqual(columns(repoRows({ projects, issues, roots: ['C:\\code'] })),
-    ['Repository', 'Branch', 'Uncommitted', 'Remote', 'GitHub issues']);
+    ['Repository', 'Branch', 'Uncommitted', 'Remote', 'GitHub issues', 'Tasks']);
 });
 
 test('a repository in its usual state shows its name and blank cells; only what is unusual has words', () => {
@@ -156,8 +156,8 @@ test('a repository in its usual state shows its name and blank cells; only what 
   // When the list is drawn
   const [busy, tidy] = bodyRows(repoRows({ projects, issues, roots: ['C:\\code'] }));
   // Then the usual one says only its name, and the unusual one, listed first, says each thing under its column
-  assert.deepEqual(cells(tidy), ['tidy', '', '', '', '']);
-  assert.deepEqual(cells(busy), ['busy', 'spike', '3 uncommitted', '1 ahead, 2 behind', '1 open issue']);
+  assert.deepEqual(cells(tidy), ['tidy', '', '', '', '', 'Add task']);
+  assert.deepEqual(cells(busy), ['busy', 'spike', '3 uncommitted', '1 ahead, 2 behind', '1 open issue', 'Add task']);
 });
 
 test('only the side of the remote that has drifted is named', () => {
@@ -220,7 +220,7 @@ test('with nothing scanned, a folded check says it has not looked', () => {
   assert.match(fold.children[0].textContent, /nothing scanned yet/);
 });
 
-test('the Checks tab shows how many faults it holds, and nothing when there are none', () => {
+test('the Alerts tab shows how many lines it holds, and nothing when there are none', () => {
   const badge = new FakeNode('span');
   paintFaultCount(badge, summarize(pageState()).attention);
   assert.deepEqual([badge.textContent, badge.hidden], ['5', false]);
@@ -258,19 +258,21 @@ function pageState(overrides = {}) {
     package_drift: { rows: [{}] },
     contested_ports: { rows: [] },
     test_results: { failing: 1 },
+    alerts: [{}, {}, {}, {}, {}],
+    tasks: [],
     ...overrides,
   };
 }
 
-test('the summary counts every finding the Checks tab lists, and only issues that were read', () => {
+test('the summary counts every line of the alert list, and only issues that were read', () => {
   const counts = summarize(pageState());
   assert.deepEqual(counts, { folders: 1, repositories: 3, uncommitted: 1, behind: 1, running: 1, services: 2,
-    attention: 5, openIssues: 4, issuesRead: 1 });
+    attention: 5, toDo: 0, openIssues: 4, issuesRead: 1 });
   assert.equal(answerText(counts), '5 things need attention across 3 repositories.');
 });
 
 test('the one-line answer says all clear only after a scan found repositories', () => {
-  const clear = { hygiene: { rows: [] }, drift: { rows: [] }, package_drift: { rows: [] }, test_results: { failing: 0 } };
+  const clear = { alerts: [] };
   assert.equal(answerText(summarize(pageState(clear))), 'All clear across 3 repositories.');
   assert.match(answerText(summarize(pageState({ ...clear, roots: [], projects: [] }))), /Nothing scanned yet/);
   assert.match(answerText(summarize(pageState({ ...clear, projects: [] }))), /No repositories found/);
@@ -281,7 +283,7 @@ test('each count in the band links to the tab holding its rows', () => {
   assert.deepEqual(links.map((link) => [link.dataset.tab, link.textContent]), [
     ['services', '1 of 2 services running'],
     ['repositories', '3 repositories'],
-    ['checks', '5 need attention'],
+    ['alerts', '5 need attention'],
     ['repositories', '4 open issues'],
   ]);
   assert.equal(links[3].href, '?tab=repositories&view=issues');
@@ -289,10 +291,10 @@ test('each count in the band links to the tab holding its rows', () => {
 });
 
 test('one thing needing attention reads as one, in the answer and in the band', () => {
-  const one = { hygiene: { rows: [] }, drift: { rows: [] }, package_drift: { rows: [] }, test_results: { failing: 1 } };
+  const one = { alerts: [{}] };
   const counts = summarize(pageState(one));
   assert.equal(answerText(counts), '1 thing needs attention across 3 repositories.');
-  const checks = bandNodes(bandItems(counts)).map((item) => item.children[0]).find((link) => link.dataset.tab === 'checks');
+  const checks = bandNodes(bandItems(counts)).map((item) => item.children[0]).find((link) => link.dataset.tab === 'alerts');
   assert.equal(checks.textContent, '1 needs attention');
 });
 
@@ -444,4 +446,38 @@ test('the empty issues view tells no issues apart from not read yet and nothing 
   assert.deepEqual(said([issueRepo('o/shop'), issueRepo('o/new', { open: null })]),
     ['Not read yet: 1 of 2 repositories. Press Refresh GitHub issues.']);
   assert.deepEqual(said([]), ['No scanned repository is on GitHub.']);
+});
+
+test('a state asked for before an action was answered is not drawn over the answer', async () => {
+  const actions = new ActionCount();
+  const slow = deferred();
+  const reading = actions.unlessOvertaken(() => slow.promise);
+  // When an action is answered while that read is still out
+  actions.note();
+  slow.resolve({ tasks: ['as they were'] });
+  assert.equal(await reading, null);
+  assert.deepEqual(await actions.unlessOvertaken(async () => 'now'), 'now');
+});
+
+const secretsCheck = () => CHECKS.find((one) => one.id === 'secrets');
+
+test('exposed secrets are listed by place, kind and variable, and a partial read is said', () => {
+  const report = { rows: [{ name: 'shop', unread: '1 file over the size limit', more: 0, findings: [
+    { path: '.env', line: 3, kind: 'password in an env file', variable: 'DB_PASSWORD', where: 'tracked' },
+    { path: 'store.pfx', line: 0, kind: 'private key store file', variable: '', where: 'untracked' }] }],
+  read_in_full: 0, not_looked: 0 };
+  const rows = secretRows({ secrets: report, scanned: 1 });
+  assert.deepEqual(rows.map(cells), [
+    ['shop: .env:3', 'Tracked by git', 'password in an env file DB_PASSWORD'],
+    ['shop: store.pfx', 'Untracked and not ignored', 'private key store file'],
+    ['shop', 'Not all read: 1 file over the size limit']]);
+});
+
+test('the secrets check folds as clear only when every repository was looked at and nothing was missed', () => {
+  const clear = { rows: [], read_in_full: 2, not_looked: 0 };
+  const [fold] = checkNodes(secretsCheck(), clear, 2);
+  assert.match(fold.textContent, /none found in 2 repositories/);
+  const unread = checkNodes(secretsCheck(), { rows: [], read_in_full: 0, not_looked: 2 }, 2);
+  assert.doesNotMatch(unread.map((node) => node.textContent).join(' '), /none found|No exposed secret/);
+  assert.match(unread.map((node) => node.textContent).join(' '), /Not looked at yet: 2/);
 });

@@ -11,7 +11,7 @@ const MIN_ROWS = 6;
 // More choices than this are a pulldown, not a wall of buttons.
 const MAX_CHIPS = 8;
 // Words every row shares, or that explain a row rather than name what is in it.
-const UNSAID = ['why'];
+const UNSAID = ['why', 'task-edit'];
 
 const classes = (node) => (node.className || '').split(' ');
 const isText = (node) => typeof node === 'string' || node.nodeType === 3;
@@ -193,6 +193,9 @@ const LISTS = {
   changes: { into: 'changes', noun: ['change', 'changes'] },
   issues: { into: 'issues', noun: ['issue', 'issues'], facet: { className: 'slug', all: 'All repositories' } },
   checks: { into: 'panel-checks', noun: ['row', 'rows'] },
+  tasks: { into: 'tasks', noun: ['task', 'tasks'], facet: { className: 'project', all: 'All repositories' } },
+  ideas: { into: 'ideas', noun: ['idea', 'ideas'] },
+  alerts: { into: 'alerts', noun: ['alert', 'alerts'] },
   roots: { into: 'roots', noun: ['folder', 'folders'] },
 };
 

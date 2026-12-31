@@ -159,6 +159,7 @@ class LateReportIsRecorded(SpawnCase):
             supervisor = Supervisor(store)
             spawner = self.spawner(report=str(SERVICE_PID), when="after_timeout")
             supervisor._launcher = Launcher(Logs(folder), spawner=spawner)
+            (Path(folder) / "svc.exe").write_bytes(b"")
             service = {"id": "t::svc", "name": "svc", "path": folder, "executable": "svc.exe", "port": None}
             with mock.patch("hub.process.supervisor.winjob.create", return_value=None), \
                     mock.patch.object(Supervisor, "_announce"):

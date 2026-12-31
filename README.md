@@ -54,6 +54,15 @@ the Hub does not install those.
 - **Repository hygiene.** Merged branches never deleted, a detached HEAD, a stale stash.
 - **What changed.** What moved between the last two scans.
 - **GitHub issues.** Open issues for each repository on github.com, refreshed when you ask.
+- **Tasks and ideas.** A task belongs to a repository or to none, shows beside that repository, and is open,
+  waiting on you, on hold or done, with an optional due date and checklist. An idea is one line you can save and later
+  make into a task. Both export to a file and import back; an import only adds what is not already there.
+- **Alerts.** One list of what needs a look, worst first, each line saying what to do: services that crashed or
+  lost their port, failing tests, contested ports, hygiene findings, documents that drifted and pins that disagree.
+  Uncommitted or unpushed work is listed after 14 quiet days. A line leaves when its cause does; nobody ticks it off.
+- **Exposed secrets.** After a scan, which repositories hold a secret where it can leak: in a file git
+  tracks, or an untracked one it does not ignore. By name only: file, line, kind and variable, never the value.
+  [What it looks at and what it misses](docs/guide/getting-started.md#exposed-secrets).
 - **Doc drift.** A document that links to a file no longer there, points at a section another
   document lost, or has said "not built yet" for over a month.
 - **Package pins that disagree.** One package pinned at different versions across repositories
@@ -108,8 +117,8 @@ token, only on this machine's own address, which keeps other programs and other 
 does not guard against a program running as you that can read your screen or your browser's memory.
 `--no-token` turns the token off; do that only on a machine nobody else uses.
 
-What it keeps (the scan folders, the last two scans, the last issue counts, which services it started and
-their logs) is in `%LOCALAPPDATA%\CS Powerhouse Hub`, or the folder named by `CSP_HUB_DATA_DIR`. The app writes one
+What it keeps (the scan folders, the last two scans, the last issue counts, which services it started,
+their logs, and your tasks and ideas in `work.sqlite3`) is in `%LOCALAPPDATA%\CS Powerhouse Hub`, or the folder named by `CSP_HUB_DATA_DIR`. The app writes one
 file anywhere else: a repository's `.claude/launch.json`, when you press the button that shows it to you first.
 The installer adds the program folder and the Start menu entry. The app sends nothing anywhere except the
 `gh` calls you ask for; a service you start does whatever its own command does.

@@ -26,6 +26,7 @@ ctypes rather than pywin32: this needs a handful of calls and no dependency.
 from __future__ import annotations
 
 import ctypes
+import hashlib
 import re
 import sys
 
@@ -49,10 +50,16 @@ def job_name(service_id: str) -> str:
     """A stable kernel-object name for one service.
 
     Stable rather than random so that two code paths in the same hub always
-    mean the same job without passing a handle between them.
+    mean the same job without passing a handle between them. The readable part
+    alone is not the service: `shop::web-api` and `shop-web::api` read the same,
+    and Stop on one ended both, so a hash of the whole id ends the name.
+
+    A job made under the older, shorter name is not looked for. Its name went
+    with the Hub that held it, and Stop ends that service by its recorded PID.
     """
     slug = UNSAFE.sub("-", str(service_id).lower()).strip("-")
-    return NAME_PREFIX + slug[:180]
+    digest = hashlib.sha256(str(service_id).encode("utf-8")).hexdigest()[:12]
+    return f"{NAME_PREFIX}{slug[:160]}-{digest}"
 
 
 class _JobAccounting(ctypes.Structure):

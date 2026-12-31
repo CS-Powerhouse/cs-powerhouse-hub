@@ -13,18 +13,24 @@ import threading
 from pathlib import Path
 from typing import Any
 
+from hub.checks.alerts import alert_list
 from hub.data.store import Store
+from hub.exposed.rules import redacted
 from hub.process.supervisor import Supervisor, SupervisorError
 from hub.scan.inventory import Inventory
 from hub.scan.issues import IssueFetcher, IssueReporter
 from hub.scan.roots import RootRefused, ScanRoots
 from hub.services.declare import CommandLine, DeclareRefused, ManifestWriter, ServiceSuggester
 from hub.services.github_cli import GitHubCli
+from hub.services.runnable import RunnableServices
 from hub.state import StateBuilder
+from hub.work.database import WorkDatabase
+from hub.work.worklist import WorkList
 
-#: How a start that found no program (2) or no folder on the way to it (3) reads. The start happens in another
-#: process, so only its text arrives; Windows translates the words after these codes, never the codes.
-PROGRAM_NOT_FOUND = ("[WinError 2]", "[WinError 3]")
+#: How a start that found no program reads: the launcher's own words for a bare name, or Windows' code for no
+#: such file (2) or folder (3). A start happens in another process, so only its text arrives; Windows translates
+#: the words after a code, never the code.
+PROGRAM_NOT_FOUND = ("was not found on the PATH this service gets", "[WinError 2]", "[WinError 3]")
 
 _log = logging.getLogger(__name__)
 
@@ -56,9 +62,14 @@ class HubApp:
         self._roots = ScanRoots(store.roots)
         self._scan_lock = threading.Lock()
         self._windows = windows
+        self._runnable = RunnableServices()
+        self.work = WorkList(WorkDatabase(store.directory), self._projects)
 
     def state(self) -> dict[str, Any]:
-        return self._state.build([str(root) for root in self._roots.list()])
+        state = self._state.build([str(root) for root in self._roots.list()])
+        state.update(self.work.view(state["projects"]))
+        state["alerts"] = alert_list(state)
+        return state
 
     def scan(self) -> dict[str, Any]:
         """Scan every folder again, keeping the last snapshot to compare against."""
@@ -84,26 +95,30 @@ class HubApp:
         return self.scan()
 
     def start(self, service_id: str) -> dict[str, Any]:
-        service = self._service(service_id)
+        service = self._runnable.of(self._service(service_id))
+        if service is None:
+            raise OperationRefused("its repository's .claude/launch.json no longer declares it; press Scan")
         if not self._windows:
             raise OperationRefused("Starting and stopping services is Windows only for now: here the Hub could start "
                                    "it but could not find it again or stop it, so it does not start it.")
         try:
             return self._supervisor.start(service)
         except SupervisorError as error:
-            raise OperationRefused(self._start_reason(service, error)) from error
+            raise OperationRefused(redacted(self._start_reason(service, error))) from error
 
     def stop(self, service_id: str) -> dict[str, Any]:
-        service = self._service(service_id)
+        saved = self._service(service_id)
+        service = self._runnable.of(saved) or saved
         try:
             self._supervisor.hold(service_id)
             return {"stopped": self._supervisor.stop(service)}
         except SupervisorError as error:
-            raise OperationRefused(str(error)) from error
+            raise OperationRefused(redacted(str(error))) from error
 
     def log(self, service_id: str, offset: int) -> dict[str, Any]:
         self._service(service_id)
-        return self._supervisor.logs.read(service_id, offset)
+        answer = self._supervisor.logs.read(service_id, offset)
+        return {**answer, "text": redacted(answer.get("text") or "")}
 
     def suggest_service(self, project_id: str) -> dict[str, Any]:
         """What a repository's top folder suggests it runs, and whether it already declares anything."""
@@ -148,7 +163,7 @@ class HubApp:
     @staticmethod
     def _start_reason(service: dict[str, Any], error: SupervisorError) -> str:
         """Why a start failed, in words a person can act on: Windows' own "cannot find the file" names nothing."""
-        if str(error).startswith(PROGRAM_NOT_FOUND):
+        if any(sign in str(error) for sign in PROGRAM_NOT_FOUND):
             return (f"{service.get('name', 'the service')} could not start: {service.get('executable')!r} is not "
                     "installed or not on PATH. Install it, or correct runtimeExecutable in the repository's "
                     ".claude/launch.json and press Scan.")

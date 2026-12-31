@@ -105,7 +105,7 @@ class DetachedSpawner:
         self._interpreter = interpreter or _bare_interpreter()
         self._script = script
 
-    def spawn(self, command: list[str], cwd: str | None, environment: dict[str, str],
+    def spawn(self, command: list[str] | str, cwd: str | None, environment: dict[str, str],
               handle: IO[bytes], flags: int, job: str | None = None) -> SimpleNamespace:
         """Start `command` outside the caller's process tree, inside the job named `job` if it exists.
 

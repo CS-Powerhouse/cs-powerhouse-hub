@@ -19,11 +19,13 @@ from urllib.parse import SplitResult, parse_qs, urlsplit
 from hub.app import HubApp, OperationRefused, UnknownService
 from hub.http.design_system import DesignSystemPage
 from hub.http.token import RequestGuard
+from hub.http.work_routes import BODY_LIMITS, WorkRoutes
 from hub.settings import HIGHEST_PORT
+from hub.work.rules import UnknownItem, WorkRefused
 
 _log = logging.getLogger(__name__)
 
-#: The largest request body read: every body this API takes is one small JSON object.
+#: The largest request body read, `BODY_LIMITS` aside: every other body is one small JSON object.
 MAX_BODY_BYTES = 64 * 1024
 #: Sent with every answer. No inline script or style is used, so the policy can be strict.
 SECURITY_HEADERS = {
@@ -64,6 +66,9 @@ class ApiRoutes:
                 self._text(body, "args"), self._port(body.get("port"))),
             "/api/issues/refresh": lambda _body: app.refresh_issues(),
         }
+        work = WorkRoutes(app)
+        self._get.update(work.gets())
+        self._post.update(work.posts())
 
     def get(self, path: str) -> Callable[[dict[str, list[str]]], Any] | None:
         return self._get.get(path)
@@ -178,7 +183,8 @@ class RequestHandler(BaseHTTPRequestHandler):
         if not operation:
             self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
             return
-        self._answer(lambda: operation(self._body()))
+        limit = BODY_LIMITS.get(url.path, MAX_BODY_BYTES)
+        self._answer(lambda: operation(self._body(limit)))
 
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002 - the base class's signature
         _log.debug("%s %s", self.address_string(), format % args)
@@ -200,9 +206,9 @@ class RequestHandler(BaseHTTPRequestHandler):
     def _answer(self, operation: Callable[[], Any]) -> None:
         try:
             self._json(HTTPStatus.OK, operation())
-        except UnknownService as error:
+        except (UnknownService, UnknownItem) as error:
             self._json(HTTPStatus.NOT_FOUND, {"error": str(error)})
-        except OperationRefused as error:
+        except (OperationRefused, WorkRefused) as error:
             self._json(HTTPStatus.CONFLICT, {"error": str(error)})
         except BadRequest as error:
             self._json(HTTPStatus.BAD_REQUEST, {"error": str(error)})
@@ -210,13 +216,13 @@ class RequestHandler(BaseHTTPRequestHandler):
             _log.exception("request %s failed", self.path)
             self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"internal error ({type(error).__name__})"})
 
-    def _body(self) -> dict[str, Any]:
+    def _body(self, limit: int) -> dict[str, Any]:
         try:
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError as error:
             raise BadRequest("Content-Length is not a number") from error
-        if length < 0 or length > MAX_BODY_BYTES:
-            raise BadRequest(f"a request body must be under {MAX_BODY_BYTES} bytes")
+        if length < 0 or length > limit:
+            raise BadRequest(f"a request body must be under {limit} bytes")
         if not length:
             return {}
         try:

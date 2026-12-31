@@ -12,6 +12,7 @@ from __future__ import annotations
 import time
 from typing import Any, Protocol
 
+from hub.checks.exposed import secrets_report
 from hub.checks.freshness import last_checked
 from hub.checks.pins import package_drift
 from hub.checks.ports import contested_ports
@@ -23,6 +24,7 @@ from hub.scan.changes import ChangeSet
 from hub.scan.drift import drift_report
 from hub.scan.hygiene import hygiene_report
 from hub.scan.issues import IssueReporter
+from hub.services.runnable import RunnableServices
 
 RUNNING = "running"
 OCCUPIED = "occupied"
@@ -58,6 +60,7 @@ class StateBuilder:
         self._sockets = sockets
         self._processes = processes
         self._tests = TestResults(store.directory)
+        self._runnable = RunnableServices()
 
     def build(self, roots: list[str]) -> dict[str, Any]:
         snapshot = self._store.snapshot.read()
@@ -73,6 +76,7 @@ class StateBuilder:
             "services": self.service_states(services),
             "issues": IssueReporter.report(projects, self._store.issues),
             "hygiene": hygiene_report(projects),
+            "secrets": secrets_report(projects),
             "changes": ChangeSet.between(self._store.previous_snapshot.read(), snapshot),
             "drift": drift_report(projects),
             "package_drift": package_drift(projects),
@@ -91,12 +95,14 @@ class StateBuilder:
         self._launches.detect_exits(listening)  # else a service that ended on its own reads as stopped, or running
         records = self._launches.records()
         crashes = self._launches.crashes()
-        return [{**service, "state": self._state(service, listening, described, records, crashes)}
-                for service in services]
+        # The process is matched against the command as declared; the page gets the record without its secrets.
+        declared = self._runnable.every(services)
+        return [{**service, "state": self._state(command, declared, listening, described, records, crashes)}
+                for service, command in zip(services, declared, strict=True)]
 
     @staticmethod
-    def _state(service: dict[str, Any], listening: dict[int, int], described: dict[int, dict],
-               records: dict[str, Any], crashes: dict[str, Any]) -> str:
+    def _state(service: dict[str, Any], declared: list[dict[str, Any]], listening: dict[int, int],
+               described: dict[int, dict], records: dict[str, Any], crashes: dict[str, Any]) -> str:
         record = records.get(service["id"])
         pid = listening.get(service.get("port")) if service.get("port") else None
         if pid is None:
@@ -106,4 +112,4 @@ class StateBuilder:
         process = described.get(pid)
         if record and record.get("pid") == pid and (process is None or OwnershipResolver.matches_record(process, record)):
             return RUNNING
-        return RUNNING if OwnershipResolver.matches_service(process, service) else OCCUPIED
+        return RUNNING if OwnershipResolver.matches_service(process, service, declared) else OCCUPIED

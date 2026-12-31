@@ -13,3 +13,14 @@ export function formatWhen(seconds) {
   return `${twoDigits(date.getMonth() + 1)}/${twoDigits(date.getDate())}/${date.getFullYear()} `
     + `${hour}:${twoDigits(date.getMinutes())} ${half}`;
 }
+
+// A day stored as "YYYY-MM-DD" as "mm/dd/YYYY". Split by hand: read as a time, it would be the day before west of Greenwich.
+export function formatDay(day) {
+  const [year, month, date] = day.split('-');
+  return `${month}/${date}/${year}`;
+}
+
+// Today here, as a stored day is written.
+export function todayIso(now = new Date()) {
+  return `${now.getFullYear()}-${twoDigits(now.getMonth() + 1)}-${twoDigits(now.getDate())}`;
+}

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from hub.scan.folders import SKIPPED_NAMES
+from hub.scan.treewalk import is_own_directory
 
 #: How far below `docs/` a document is still read.
 DOCS_DEPTH = 2
@@ -46,7 +47,9 @@ class DocumentFinder:
     """Finds a repository's documents, up to `MAX_DOCUMENTS` of them in name order."""
 
     def find(self, repository: Path) -> Documents:
-        found = [*self._markdown_in(repository), *self._under(repository / "docs", DOCS_DEPTH)]
+        docs = repository / "docs"
+        below = self._under(docs, DOCS_DEPTH) if is_own_directory(docs) else []
+        found = [*self._markdown_in(repository), *below]
         relative = sorted(path.relative_to(repository).as_posix() for path in found)
         kept = relative[:MAX_DOCUMENTS]
         return Documents({path: path for path in kept}, len(relative) - len(kept))
@@ -73,7 +76,7 @@ class DocumentFinder:
     def _folders_in(folder: Path) -> list[Path]:
         try:
             return [Path(entry.path) for entry in os.scandir(folder)
-                    if entry.is_dir(follow_symlinks=False) and not entry.name.startswith(".")
+                    if is_own_directory(entry) and not entry.name.startswith(".")
                     and entry.name.lower() not in SKIPPED_NAMES]
         except OSError:
             return []

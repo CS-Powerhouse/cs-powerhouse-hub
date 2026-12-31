@@ -1,7 +1,6 @@
 // The top of the page: a one-line answer, then the counts behind it, each linking to the tab that
 // holds its rows. Counting is kept apart from drawing so the numbers can be tested on their own.
 
-import { faultCount } from './checks.js';
 import { element, tabLink } from './dom.js';
 
 const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
@@ -18,7 +17,8 @@ export function summarize(state) {
     behind: git.filter((info) => info.behind).length,
     running: state.services.filter((service) => service.state === 'running').length,
     services: state.services.length,
-    attention: faultCount(state),
+    attention: state.alerts.length,
+    toDo: state.tasks.filter((task) => task.state === 'open' || task.state === 'waiting').length,
     openIssues: issues.reduce((sum, counts) => sum + counts.open, 0),
     issuesRead: issues.length,
   };
@@ -39,13 +39,14 @@ export function bandItems(counts) {
     { tab: 'services', count: counts.running, label: `of ${plural(counts.services, 'service', 'services')} running` },
     { tab: 'repositories', count: counts.repositories, label: counts.repositories === 1 ? 'repository' : 'repositories',
       detail: `${counts.uncommitted} uncommitted, ${counts.behind} behind` },
-    { tab: 'checks', count: counts.attention, label: counts.attention === 1 ? 'needs attention' : 'need attention', tone: counts.attention ? 'failure' : 'passed' },
+    { tab: 'alerts', count: counts.attention, label: counts.attention === 1 ? 'needs attention' : 'need attention', tone: counts.attention ? 'failure' : 'passed' },
   ];
+  if (counts.toDo) items.push({ tab: 'tasks', view: 'todo', count: counts.toDo, label: counts.toDo === 1 ? 'task to do' : 'tasks to do' });
   if (counts.issuesRead) items.push({ tab: 'repositories', view: 'issues', count: counts.openIssues, label: 'open issues' });
   return items;
 }
 
-// The number beside the Checks tab: how many faults it holds, and nothing at all when there are none.
+// The number beside the Alerts tab: how many lines it holds, and nothing at all when there are none.
 export function paintFaultCount(node, faults) {
   node.textContent = faults ? String(faults) : '';
   node.hidden = !faults;

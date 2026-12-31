@@ -21,6 +21,11 @@ positive teaches the reader to skim it.
 * A target this check cannot find or read is skipped, not flagged. A heading
   that survives as a one-line "moved to" stub counts as present: it costs the
   reader one hop, which is what the stub is for.
+
+A scan reads documents it did not write, so every pattern here takes time in
+proportion to the text: repetition is bounded, and code blocks, comments and
+code spans are found by walking forward rather than by a pattern that goes back
+to the start of each unclosed one.
 """
 
 from __future__ import annotations
@@ -28,6 +33,8 @@ from __future__ import annotations
 import html
 import re
 import unicodedata
+from bisect import bisect_right
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
@@ -35,33 +42,38 @@ from urllib.parse import unquote
 
 #: A path prefix is part of the name: `gcp/README.md` is not the README beside the
 #: document, and dropping it sent the check to the wrong file (09/26/2026).
-_FILE = r"((?:[\w.-]+/)*[A-Z][A-Z_]+\.md)"
+_FILE = r"((?:[\w.-]{1,100}/){0,12}[A-Z][A-Z_]{1,100}\.md)"
 #: `NAME.md`, "Section" -- also `NAME.md`'s "Section" and `NAME.md`, section "X".
 _QUOTED = re.compile(
-    r"`?\b" + _FILE + r"`?(?:'s)?\s*[,:]?\s*(?:section\s+)?[\"“]([^\"”\n]{3,90})[\"”]"
+    r"`?\b" + _FILE + r"`?(?:'s)?\s{0,20}[,:]?\s{0,20}(?:section\s{1,20})?[\"“]([^\"”\n]{3,90})[\"”]"
 )
 #: "`## Heading` in NAME.md" and "NAME.md's `## Heading`". Only a joining word or
 #: possessive may link them: allowing any words between let a heading pair with
 #: the next file named in the sentence rather than the one it belongs to.
-_HEADING_BEFORE = re.compile(r"`#{2,6} ([^`\n]{3,90})`\s+(?:in|of|from)\s+`?\b" + _FILE)
-_HEADING_AFTER = re.compile(r"`?\b" + _FILE + r"`?(?:'s|,)?\s+`#{2,6} ([^`\n]{3,90})`")
+_HEADING_BEFORE = re.compile(r"`#{2,6} ([^`\n]{3,90})`\s{1,20}(?:in|of|from)\s{1,20}`?\b" + _FILE)
+_HEADING_AFTER = re.compile(r"`?\b" + _FILE + r"`?(?:'s|,)?\s{1,20}`#{2,6} ([^`\n]{3,90})`")
 _HEADING_LINE = re.compile(r"^#{1,6}\s+(.*)$", re.M)
 _BOLD = re.compile(r"\*\*([^*\n]{3,200})\*\*")
 _MARKUP = re.compile(r"[`*_“”\"'’]")
-#: A fenced block or an HTML comment, then a code span: text a reader sees as written, not as Markdown.
-_BLOCKS = re.compile(r"^[ \t]*(`{3,}|~{3,}).*?(?:^[ \t]*\1[`~]*[ \t]*$|\Z)|<!--.*?-->", re.M | re.S)
-_CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)((?:(?!\n[ \t]*\n).)+?)(?<!`)\1(?!`)", re.S)
+#: Where a fenced block or an HTML comment starts: text a reader sees as written, or not at all.
+_OPENER = re.compile(r"^[ \t]*(`{3,}|~{3,})|<!--", re.M)
+_BACKTICKS = re.compile(r"`+")
+_PARAGRAPH_END = re.compile(r"\n(?=[ \t]*\n)")
 #: An ATX heading, also inside a quote or a list item, or the underline that makes the lines above one.
-_ATX = re.compile(r"^[ \t]*(?:(?:>|[-*+]|\d+\.)[ \t]+)*#{1,6}(?:[ \t]+(.*?))??(?:[ \t]+#+)?[ \t]*$")
+_ATX = re.compile(r"^[ \t]*(?:(?:>|[-*+]|\d+\.)[ \t]+)*#{1,6}(?=[ \t]|$)(.*)$")
 _UNDERLINE = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")
-_HTML_ANCHOR = re.compile(r"<[a-zA-Z][^<>]*?\s(?:id|name)\s*=\s*[\"']([^\"']+)[\"']")
-_IMAGE = re.compile(r"!\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])")
-_LINK_TEXT = re.compile(r"\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])")
+_HTML_ANCHOR = re.compile(r"<[a-zA-Z][^<>]{0,500}?\s(?:id|name)\s{0,20}=\s{0,20}[\"']([^\"']{1,300})[\"']")
+_IMAGE = re.compile(r"!\[[^\[\]]{0,1000}\](?:\([^)]{0,2000}\)|\[[^\[\]]{0,1000}\])")
+_LINK_TEXT = re.compile(r"\[([^\[\]]{0,1000})\](?:\([^)]{0,2000}\)|\[[^\[\]]{0,1000}\])")
 _TAG = re.compile(r"</?[a-zA-Z][^<>]*>")
-_UNDERSCORE_EMPHASIS = re.compile(r"(?<!\w)(_{1,3})(?=\S)(.+?)(?<=\S)\1(?!\w)")
+_UNDERSCORE_EMPHASIS = re.compile(r"(?<!\w)(_{1,3})(?=\S)(.{1,500}?)(?<=\S)\1(?!\w)")
 _EMOJI_NAME = re.compile(r":[a-z0-9_+-]+:")
 #: A fragment that names lines of a file or a run of text on the page, not a section.
 _NOT_A_SECTION = re.compile(r"^(?:l\d+(?:c\d+)?(?:-l\d+(?:c\d+)?)?$|:~:)")
+
+
+#: A pointed-at file larger than this is not judged.
+MAX_TARGET_BYTES = 1_000_000
 
 
 def _normalize(text: str) -> str:
@@ -74,20 +86,87 @@ def _normalize(text: str) -> str:
     return re.sub(r"\s+", " ", _MARKUP.sub("", text)).strip().lower().rstrip(".:,")
 
 
-def _blank(match: re.Match[str]) -> str:
-    return re.sub(r"[^\n]", " ", match.group(0))
+def without_blocks(text: str) -> str:
+    """The text with fenced blocks and HTML comments blanked out, every position and line kept.
+
+    A fence or comment nothing closes is looked for once: an open fence runs to
+    the end, and after one unclosed `<!--` there is no `-->` left to find.
+    """
+    kept: list[str] = []
+    done = 0
+    position = 0
+    comments_close = True
+    while opener := _OPENER.search(text, position):
+        fence = opener.group(1)
+        if fence:
+            closer = re.compile(rf"^[ \t]*{fence}[`~]*[ \t]*$", re.M).search(text, opener.end())
+            end = closer.end() if closer else len(text)
+        else:
+            found = text.find("-->", opener.end()) if comments_close else -1
+            if found < 0:
+                comments_close = False
+                position = opener.end()
+                continue
+            end = found + 3
+        kept.append(text[done:opener.start()])
+        kept.append(re.sub(r"[^\n]", " ", text[opener.start():end]))
+        done = position = end
+    kept.append(text[done:])
+    return "".join(kept)
+
+
+def _code_spans(text: str) -> Iterator[tuple[int, int, str]]:
+    """(start, end, inside) of each code span: a run of backticks and the next run of its length.
+
+    A blank line ends the paragraph, and a span never crosses one.
+    """
+    runs = [(run.start(), run.end()) for run in _BACKTICKS.finditer(text)]
+    starts: dict[int, list[int]] = {}
+    for start, end in runs:
+        starts.setdefault(end - start, []).append(start)
+    breaks = [found.start() for found in _PARAGRAPH_END.finditer(text)]
+    resume = 0
+    for start, end in runs:
+        if start < resume:
+            continue
+        same = starts[end - start]
+        following = bisect_right(same, start)
+        if following == len(same):
+            continue
+        closer = same[following]
+        paragraph = bisect_right(breaks, end - 1)
+        if paragraph < len(breaks) and breaks[paragraph] < closer:
+            continue
+        resume = closer + end - start
+        yield start, resume, text[end:closer]
+
+
+def _replace_code_spans(text: str, replacement: Callable[[str, str], str]) -> str:
+    """`text` with each code span replaced by `replacement(span, inside)`."""
+    kept: list[str] = []
+    done = 0
+    for start, end, inside in _code_spans(text):
+        kept.append(text[done:start])
+        kept.append(replacement(text[start:end], inside))
+        done = end
+    kept.append(text[done:])
+    return "".join(kept)
+
+
+def _blank(span: str, _inside: str) -> str:
+    return re.sub(r"[^\n]", " ", span)
 
 
 def without_code(text: str) -> str:
     """The text with code and comments blanked out, every position and line kept."""
-    return _CODE_SPAN.sub(_blank, _BLOCKS.sub(_blank, text))
+    return _replace_code_spans(without_blocks(text), _blank)
 
 
 class HeadingAnchors:
     """The `#fragment`s GitHub offers on a rendered Markdown file."""
 
     def __init__(self, text: str) -> None:
-        self._text = _BLOCKS.sub(_blank, text)
+        self._text = without_blocks(text)
 
     def all(self) -> set[str]:
         anchors: set[str] = set()
@@ -102,7 +181,7 @@ class HeadingAnchors:
             anchors.add(numbered)
             # `:rocket:` is drawn as a picture, which leaves no letters in the anchor.
             anchors.add(self._slug(_EMOJI_NAME.sub("", rendered)))
-        explicit = _HTML_ANCHOR.findall(_CODE_SPAN.sub(_blank, self._text))
+        explicit = _HTML_ANCHOR.findall(_replace_code_spans(self._text, _blank))
         return anchors | {name.lower().removeprefix("user-content-") for name in explicit}
 
     def _headings(self) -> list[str]:
@@ -112,7 +191,7 @@ class HeadingAnchors:
             line = line.rstrip("\r")
             atx = _ATX.match(line)
             if atx:
-                found.append(atx.group(1) or "")
+                found.append(self._heading_text(atx.group(1)))
                 paragraph = []
             elif paragraph and _UNDERLINE.match(line):
                 found.append(" ".join(paragraph))
@@ -124,15 +203,24 @@ class HeadingAnchors:
         return found
 
     @staticmethod
+    def _heading_text(rest: str) -> str:
+        """What follows the opening hashes, less the closing ones a space sets apart."""
+        content = rest.strip(" \t")
+        open_ended = content.rstrip("#")
+        if open_ended != content and (not open_ended or open_ended[-1] in " \t"):
+            return open_ended.rstrip(" \t")
+        return content
+
+    @staticmethod
     def _rendered(heading: str) -> str:
         """The heading as a reader sees it. Code keeps its underscores and angle brackets."""
         code: list[str] = []
 
-        def hold(match: re.Match[str]) -> str:
-            code.append(match.group(2).strip())
+        def hold(_span: str, inside: str) -> str:
+            code.append(inside.strip())
             return f"\x00{len(code) - 1}\x00"
 
-        text = _CODE_SPAN.sub(hold, heading)
+        text = _replace_code_spans(heading, hold)
         text = _LINK_TEXT.sub(r"\1", _IMAGE.sub("", text))
         text = _UNDERSCORE_EMPHASIS.sub(r"\2", html.unescape(_TAG.sub("", text)))
         return re.sub("\x00(\\d+)\x00", lambda match: code[int(match.group(1))], text).strip()
@@ -206,9 +294,13 @@ class SectionPointerCheck:
                                             text.count("\n", 0, match.start()) + 1, True))
         return found
 
-    def broken(self, document: Path, text: str) -> list[SectionPointer]:
-        broken = []
+    def broken(self, document: Path, text: str,
+               out_of_time: Callable[[], bool] = lambda: False) -> list[SectionPointer]:
+        """The pointers that lead nowhere, stopping early once `out_of_time`."""
+        broken: list[SectionPointer] = []
         for pointer in self.pointers(text):
+            if out_of_time():
+                break
             index = self._index_for(self._resolve(pointer.target, document))
             if index is not None and not index.has(pointer):
                 broken.append(pointer)
@@ -238,7 +330,7 @@ class SectionPointerCheck:
         stamp = (state.st_mtime_ns, state.st_size)
         if target not in self._indexes or self._indexes[target][0] != stamp:
             try:
-                index = SectionIndex(target.read_text(encoding="utf-8"))
+                index = SectionIndex(target.read_text(encoding="utf-8")) if state.st_size <= MAX_TARGET_BYTES else None
             except (OSError, UnicodeDecodeError):
                 index = None
             self._indexes[target] = (stamp, index)

@@ -104,6 +104,16 @@ class ServiceStateTests(StoreCase):
         launches = FakeLaunches({"app::web": {"pid": 42, "started_at": 1000.0}})
         self.assertEqual(self.state_of({8100: 42}, {}, launches), RUNNING)
 
+    def test_a_program_known_only_by_a_name_two_repositories_declare_is_occupied(self) -> None:
+        # given two repositories that both run `server.py`, and one such program that says nothing of where it is from
+        ours = {**SERVICE, "args": ["server.py"]}
+        theirs = {**ours, "id": "shop::web", "path": "C:/code/shop", "project": "shop", "project_id": "shop"}
+        process = {"cmdline": "node server.py", "name": "node.exe"}
+        builder = StateBuilder(self.store, FakeLaunches(), FakeSockets({8100: 42}), FakeProcesses({42: process}))
+        # then alone it is ours, and with both declared neither claims it
+        self.assertEqual([each["state"] for each in builder.service_states([ours])], [RUNNING])
+        self.assertEqual([each["state"] for each in builder.service_states([ours, theirs])], [OCCUPIED, OCCUPIED])
+
     def test_another_program_wearing_the_started_ones_process_id_is_occupied(self) -> None:
         # Given a program created long before this app started its own
         launches = FakeLaunches({"app::web": {"pid": 42, "started_at": 100000.0}})

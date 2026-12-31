@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from hub.process import winjob
@@ -58,8 +58,11 @@ class Supervisor:
         store: Any,
         broadcaster: Any = None,
         on_change: Callable[[], None] | None = None,
+        declared: Callable[[], Iterable[dict[str, Any]]] | None = None,
     ) -> None:
+        """`declared` reads every declared service, so a name two projects share claims nothing."""
         self._store = store
+        self._declared = declared or (lambda: ())
         self._bus = broadcaster
         self.on_change = on_change or (lambda: None)
         self._logs = LogStore(store.directory)
@@ -117,21 +120,37 @@ class Supervisor:
 
         with self._lock:
             self._enclose(service_id, job, process.pid)
-            record = {
-                "service_id": service_id,
-                "project_id": service.get("project_id"),
-                "name": service.get("name"),
-                "project": service.get("project"),
-                "path": service.get("path"),
-                "port": service.get("port"),
-                "tier": service.get("tier"),
-                "pid": process.pid,
-                "started_at": time.time(),
-                "command": " ".join(command),
-                "log": str(log_path) if log_path else None,
-            }
-            self._write(service_id, record)
+            try:
+                record = {
+                    "service_id": service_id,
+                    "project_id": service.get("project_id"),
+                    "name": service.get("name"),
+                    "project": service.get("project"),
+                    "path": service.get("path"),
+                    "port": service.get("port"),
+                    "tier": service.get("tier"),
+                    "pid": process.pid,
+                    "started_at": time.time(),
+                    "command": " ".join(command),
+                    "log": str(log_path) if log_path else None,
+                }
+                self._write(service_id, record)
+            except Exception as error:  # whatever stopped the record, the program must not stay
+                raise SupervisorError(self._abandon(service_id, process.pid, error)) from error
         return record
+
+    def _abandon(self, service_id: str, pid: int, error: Exception) -> str:
+        """End a program just started that could not be recorded, and say what happened.
+
+        Unrecorded, it would be invisible to Stop's record and a second Start
+        would run a second copy.
+        """
+        job = self._jobs.pop(service_id, None)
+        self._taskkill(pid)
+        winjob.terminate(service_id, job)
+        winjob.close(job)
+        left = f"it is still running as PID {pid}" if winjob.alive(pid) else "it was stopped again"
+        return f"started it but could not record it, so {left}: {error}"
 
     # ---- holds ---------------------------------------------------------
 
@@ -185,11 +204,15 @@ class Supervisor:
         pid = listening.get(port)
         if not pid:
             return False
-        process = ProcessProbe.describe([pid]).get(pid)
-        record = self.records().get(service["id"])
+        records = self.records()
+        processes = ProcessStopper.describe_for([pid], service["id"], records)
+        process = processes.get(pid)
+        record = records.get(service["id"])
         if record and record.get("pid") == pid and OwnershipResolver.matches_record(process, record):
             return True
-        return bool(OwnershipResolver.matches_service(process, service)
+        if ProcessStopper.belongs_to_another(pid, service, records, processes):
+            return False
+        return bool(OwnershipResolver.matches_service(process, service, self._declared())
                     or OwnershipResolver.matches_container(service))
 
     @staticmethod
@@ -295,7 +318,7 @@ class Supervisor:
         return ProcessStopper.confirm_gone(service, pids, attempts=attempts, delay=delay)
 
     def _owned_pids(self, service: dict[str, Any]) -> list[int] | None:
-        return ProcessStopper.owned_pids(service, self.records())
+        return ProcessStopper.owned_pids(service, self.records(), self._declared())
 
     @staticmethod
     def _inherited_the_port(process: dict[str, Any] | None, described: dict[int, Any]) -> bool:

@@ -15,3 +15,13 @@ export function issueRefreshNotice(state) {
   return [`${failed.length} of ${repositories(asked)} could not be read from GitHub: ${first.slug}: ${first.error}${others}. `
     + 'Is the GitHub CLI (gh) installed and signed in (gh auth login)?', true];
 }
+
+const counted = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+
+// The notice after an import: what was added, and what was left as it was.
+export function importNotice({ tasks_added: tasks, ideas_added: ideas, already_here: same, kept_yours: kept }) {
+  const said = [`Added ${counted(tasks, 'task', 'tasks')} and ${counted(ideas, 'idea', 'ideas')}.`];
+  if (same) said.push(`${same} already here.`);
+  if (kept) said.push(`${kept} differ${kept === 1 ? 's' : ''} from the file; yours ${kept === 1 ? 'was' : 'were'} kept.`);
+  return [said.join(' '), false];
+}

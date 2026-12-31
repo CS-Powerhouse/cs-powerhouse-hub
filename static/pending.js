@@ -17,3 +17,19 @@ export class PendingKeys {
     }
   }
 }
+
+// A state asked for before an action was answered shows things as they were, so it must not be drawn over
+// the action's own answer. Reads an answer only if no action was answered while it was on its way.
+export class ActionCount {
+  #answered = 0;
+
+  note() {
+    this.#answered += 1;
+  }
+
+  async unlessOvertaken(read) {
+    const before = this.#answered;
+    const answer = await read();
+    return before === this.#answered ? answer : null;
+  }
+}

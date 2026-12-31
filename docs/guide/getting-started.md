@@ -134,17 +134,25 @@ Then press **Check again**. Press **Finish** when you are done, signed in or not
 
 Open **CS Powerhouse Hub** from the Start menu. Each start makes a new link, so an old bookmark does not work. A refresh does.
 
+The Hub keeps your folders list, logs, tasks and ideas in one data folder, `%LOCALAPPDATA%\CS Powerhouse Hub` (or the one `CSP_HUB_DATA_DIR` names). **Run one Hub for each data folder**: two at once can overwrite each other's saved state.
+
 The top of the page answers first: how many services are running, how many repositories have uncommitted work or are behind, and what needs attention. Each number opens the tab that lists it.
 
 ![The Services tab: two of three services running, each with its port, status and Stop or Start button](images/overview.png)
 
 - **Services**: start, stop and read the log of every declared service. They are grouped Needs a look, Running and Stopped.
 - **Repositories**: three views. **List** shows each repository's branch, uncommitted files, and commits ahead or behind; a blank cell is the usual state (on the main branch, nothing uncommitted, in step). Repositories with something to look at come first. **Changes** shows what changed since the last scan, and **Issues** the open GitHub issues. **Scan again** after you change something.
-- **Checks**: leftover branches, documents that point at files that are gone, package versions that disagree, and ports claimed twice. A check with nothing wrong is one line you can open; the tab shows how many faults there are. A row with a small triangle opens to say why.
+- **Tasks**: your open work, grouped by state. Type a title, pick a repository or none, and press **Add task**; **Add task** beside a repository does the same with it chosen. Open a task to rename it, change its state, set a due date (saved when you leave the box or press Enter), keep a checklist or remove it. **Ideas** is one box for a thought, with a button that makes a task of it. **Export tasks and ideas** saves a file, and **Import a file** adds what it holds that is not already there: it never adds twice and never writes over what you have. That file is your only copy besides the data folder.
+- **Alerts**: everything that needs a look, worst first, each line saying what to do, with a number on the tab. A line leaves by itself once its cause is gone, after the next scan where it comes from one. Uncommitted or unpushed work appears after 14 quiet days.
+- **Checks**: [exposed secrets](#exposed-secrets), leftover branches, documents that point at files that are gone, package versions that disagree, and ports claimed twice. A check with nothing wrong is one line you can open. A row with a small triangle opens to say why.
 - **Search**: a list of six rows or more has a search box above it. Services and issues can also be narrowed to one repository, and **Clear filters** shows everything again.
 - **Folders**: add or remove folders, and see when each answer was last read.
 
 ![The Repositories tab: the list of five repositories in mixed states, under column headings](images/repositories.png)
+
+![The Tasks tab: open work grouped by state, what is waiting on you first, with each task's repository and due date where it has them](images/tasks.png)
+
+![The Alerts tab: one line, for a repository with no remote, saying what is wrong and what to do](images/alerts.png)
 
 **Help**, in the menu, opens the setup walkthrough again. In a wide window the menu runs down the left side, and **Collapse menu** at its foot shrinks it to icons.
 
@@ -154,13 +162,50 @@ The page follows your system's light or dark setting, and fits a phone-width win
 
 ![The Repositories tab in the dark theme](images/dark.png)
 
+### Exposed secrets
+
+Each scan looks for secrets where they can leak, and lists them in **Alerts** and on the **Checks**
+tab: the repository, file, line, kind, and for a `name=value` line the name. The value is never shown, saved or logged. The same goes for a key or password the Hub would otherwise show from
+somewhere else, such as a repository's address or a service's launch command: it reads as `[hidden]` or `[key]`.
+A service's own log file holds whatever the service prints; the page hides what it recognizes when it shows it.
+
+**What it looks at**
+
+- Files git tracks: the file as it is now, and the last commit's and the staged copy where they differ.
+- Untracked files git does not ignore, one `git add .` from being committed.
+- Ignored files are not opened. An ignored `.env` is where a secret belongs.
+
+**What it finds**
+
+- Keys with a published shape: Stripe live, AWS access key ID, GitHub, GitLab, Slack, Anthropic, OpenAI, Google,
+  SendGrid, npm and PyPI.
+- Private key blocks, PuTTY keys, and `.pfx`, `.p12`, `.jks` and `.keystore` files.
+- In `.env` files, lines named as a password, secret, token or key, and addresses that carry a password.
+
+Replace a found key first. Removing the line, or the file, leaves it in the repository's history.
+
+**What it misses.** It prefers few false alarms to catching everything.
+
+- **Older history is not searched.** A secret committed once and removed since is not reported.
+- A password written into code, or into a YAML, JSON or other settings file, unless it has one of the shapes above.
+- Keys of services not listed, Stripe test keys, and temporary AWS keys.
+- Files whose name has `example`, `sample`, `template` or `dist` as a part; made-up values such as `changeme`.
+- Binary files, submodules, and repositories nested inside another.
+- A Google key inside a Firebase web or app configuration, where it is published on purpose.
+
+A repository with files it could not read (over 5 MB, past 20,000 files, or 30 seconds) says so, and is never
+counted as clear.
+
+**A false alarm?** Write `hub:not-a-secret` on that line or the line above, usually in a comment, then press
+**Scan again**. The Hub keeps no list of its own. A key store file cannot hold a comment: put `example` in its name.
+
 ## 10. Upgrade, or go back to an earlier version
 
 1. Download the version you want from the [Releases page](https://github.com/CS-Powerhouse/cs-powerhouse-hub/releases) and extract it.
 2. Close the Hub's console window.
 3. Double-click `Install CS Powerhouse Hub.cmd` in the new folder.
 
-It replaces the program and keeps your folders list and logs. It says `upgraded from <old> to <new>`,
+It replaces the program and keeps your folders list, logs, tasks and ideas. Going back to 0.3.0 or earlier leaves tasks and ideas in the data folder, unshown. It says `upgraded from <old> to <new>`,
 or `went back from <new> to <old>`. The installers of 0.1.2 and before say `upgraded` both ways.
 
 An earlier version has none of the later fixes. To return, run the newest installer again.
@@ -172,7 +217,7 @@ An earlier version has none of the later fixes. To return, run the newest instal
 3. Run `"Install CS Powerhouse Hub.cmd" --uninstall`
 
 It removes the program and the Start menu entry.
-It leaves your folders list and logs in `%LOCALAPPDATA%\CS Powerhouse Hub`. Delete that folder too if you want them gone.
+It leaves your folders list, logs, tasks and ideas in `%LOCALAPPDATA%\CS Powerhouse Hub`. Delete that folder too if you want them gone.
 
 ## Linux and macOS
 

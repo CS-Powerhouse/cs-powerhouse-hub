@@ -10,6 +10,12 @@ a service entrypoint), but they spawn the same way here: no console window, outp
 file. A popup per launch was intrusive, and a script tier's install/build
 output still needs somewhere to go, so it goes to the same kind of log file
 the supervised tier already uses.
+
+Two things are decided here rather than left to Windows. A bare program name is
+looked up on the PATH the service will get: `CreateProcess` looks beside the
+calling program first, so `python` meant the Hub's own interpreter, and it
+never finds a `.cmd` such as npm. And a batch file is handed to `cmd` as one
+quoted line, because `cmd` reads an argument holding `&` as a second command.
 """
 
 from __future__ import annotations
@@ -34,6 +40,16 @@ from .winjob import job_name
 # is in a job object.
 CREATE_NO_WINDOW = 0x08000000
 CREATE_NEW_PROCESS_GROUP = 0x00000200
+
+#: The program types `CreateProcess` or `cmd` can start, in the order a bare name is tried.
+PROGRAM_SUFFIXES = (".com", ".exe", ".bat", ".cmd")
+BATCH_SUFFIXES = frozenset({".bat", ".cmd"})
+#: What no quoting makes safe on a `cmd` line: a quote ends the quoting, `%` expands inside it,
+#: and a line break ends the command.
+UNQUOTABLE = frozenset('"%\r\n\0')
+#: What makes `cmd` read an argument as something else unless it is quoted. `=`, `,` and `;` are left
+#: bare: a batch file splits on them, and scripts are written expecting that.
+NEEDS_QUOTING = frozenset(" \t&|<>^()")
 
 #: What a spawn hands back: a `Popen`, or the trampoline's stand-in carrying the same `pid`.
 Spawned = subprocess.Popen[bytes] | SimpleNamespace
@@ -143,12 +159,65 @@ class Launcher:
     def spawn(self, service: dict[str, Any]) -> tuple[Spawned, Path, list[str]]:
         """Start the process. Returns (process, log_path, command)."""
         command = self.command(service)
+        environment = self._environment(service)
+        launch = self._launchable(service, command, environment) if os.name == "nt" else command
         log_path, handle = self._logs.open_for_append(service["id"])
         try:
-            process = self._spawn_supervised(service, command, handle)
+            process = self._spawn_supervised(service, launch, environment, handle)
         finally:
             handle.close()
         return process, log_path, command
+
+    def _launchable(self, service: dict[str, Any], command: list[str],
+                    environment: Mapping[str, str]) -> list[str] | str:
+        """`command` as Windows must be given it: the program found on the service's PATH,
+        and a batch file as one quoted `cmd` line.
+        """
+        declared = service.get("executable") or ""
+        runner = SHELL_RUNNERS.get(Path(declared).suffix.lower(), [])
+        program, args = command[len(runner)], command[len(runner) + 1:]
+        if program == declared and Path(declared).name == declared:
+            program = self._on_path(declared, environment)
+        if Path(program).suffix.lower() in BATCH_SUFFIXES:
+            return self._batch_line(program, args)
+        return [*runner, program, *args]
+
+    @staticmethod
+    def _on_path(name: str, environment: Mapping[str, str]) -> str:
+        """The first program of that name in the PATH's own folders, never the current or calling one."""
+        path = next((value for key, value in reversed(list(environment.items())) if key.upper() == "PATH"), "")
+        typed = Path(name).suffix.lower() in (*PROGRAM_SUFFIXES, ".ps1")
+        names = [name] if typed else [name + suffix for suffix in PROGRAM_SUFFIXES]
+        for entry in path.split(os.pathsep):
+            folder = Path(entry.strip('"'))
+            if not folder.is_absolute():
+                continue
+            found = next((folder / each for each in names if (folder / each).is_file()), None)
+            if found:
+                return str(found)
+        raise LaunchError(f"{name} was not found on the PATH this service gets")
+
+    @staticmethod
+    def _batch_line(script: str, args: list[str]) -> str:
+        """`cmd /d /s /c "..."` with every part quoted as `cmd` needs, or a refusal that names the part."""
+        for part in (script, *args):
+            if UNQUOTABLE & set(part):
+                raise LaunchError(f'a batch file cannot be given {part!r}: cmd would not take a ", % '
+                                  "or line break as written")
+
+        def quoted(part: str) -> str:
+            if part and not NEEDS_QUOTING & set(part):
+                return part
+            # A program the script forwards to reads `\"` as a quote, so trailing backslashes double.
+            trailing = len(part) - len(part.rstrip("\\"))
+            return f'"{part}{chr(92) * trailing}"'
+
+        line = " ".join([f'"{script}"', *(quoted(arg) for arg in args)])
+        windows = os.environ.get("SystemRoot") or os.environ.get("windir")
+        if not windows:
+            raise LaunchError("SystemRoot is not set, so there is no cmd.exe to run a batch file with")
+        shell = Path(windows) / "System32" / "cmd.exe"
+        return f'"{shell}" /d /s /c "{line}"'
 
     @staticmethod
     def _resolve(project_path: str | None, executable: str) -> str:
@@ -157,13 +226,22 @@ class Launcher:
         `venv/Scripts/python.exe` must mean *this* project's virtualenv;
         falling through to whatever `python` is on PATH would run the app
         against the wrong dependencies and look like the app's own fault.
+        A folder of the same name is not a copy.
         """
         if not project_path:
             return executable
         candidate = Path(project_path) / executable
-        return str(candidate) if candidate.exists() else executable
+        if candidate.is_file():
+            return str(candidate)
+        if Path(executable).name != executable:
+            for suffix in PROGRAM_SUFFIXES:
+                named = candidate.with_name(candidate.name + suffix)
+                if named.is_file():
+                    return str(named)
+        return executable
 
-    def _spawn_supervised(self, service: dict[str, Any], command: list[str], handle: IO[bytes]) -> Spawned:
+    def _spawn_supervised(self, service: dict[str, Any], command: list[str] | str,
+                          environment: dict[str, str], handle: IO[bytes]) -> Spawned:
         """No console, output to a file, detached so it outlives the hub.
 
         Output goes to a file rather than a pipe because a detached child
@@ -174,7 +252,6 @@ class Launcher:
         """
         flags = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
         cwd = self.working_directory(service)
-        environment = self._environment(service)
         if os.name != "nt":
             return subprocess.Popen(command, cwd=cwd, env=environment, stdin=subprocess.DEVNULL,
                                     stdout=handle, stderr=subprocess.STDOUT, close_fds=True)
@@ -225,5 +302,10 @@ class Launcher:
                if not _is_agent_marker(key)}
         env.setdefault("PYTHONIOENCODING", "utf-8")
         env.setdefault("PYTHONUNBUFFERED", "1")
-        env.update(service.get("env") or {})
+        declared = service.get("env") or {}
+        if os.name == "nt":
+            # Windows names are one variable whatever their case: `Path` must replace `PATH`, not sit beside it.
+            replaced = {name.upper() for name in declared}
+            env = {key: value for key, value in env.items() if key.upper() not in replaced}
+        env.update(declared)
         return env

@@ -124,6 +124,20 @@ def _finding(finding: Any) -> bool:
     return isinstance(finding, dict) and _text(finding.get("kind"))
 
 
+def _secret(finding: Any) -> bool:
+    return (isinstance(finding, dict) and all(_text(finding.get(key)) for key in ("path", "kind", "variable", "where"))
+            and _count(finding.get("line")))
+
+
+def _secrets(record: Any) -> dict[str, Any] | None:
+    """A repository's secret findings; None, "not looked at", for anything else, so it never reads as clean."""
+    if not (isinstance(record, dict) and isinstance(record.get("findings"), list)):
+        return None
+    return {**record, "findings": _list(record["findings"], _secret),
+            "more": record["more"] if _count(record.get("more")) else 0,
+            "missed": _records(record.get("missed"), _count)}
+
+
 def _project(project: Any) -> dict[str, Any] | None:
     """One scanned repository the page can draw, or None."""
     if not isinstance(project, dict):
@@ -133,6 +147,7 @@ def _project(project: Any) -> dict[str, Any] | None:
     cleaned = _typed(_typed(project, _number, "modified_at", "touched_at"), _text, "group", "kind_group")
     cleaned = _narrowed(cleaned, lambda pins: _list(pins, _pin), "pins")
     cleaned = _narrowed(cleaned, lambda found: _list(found, _finding), "hygiene", "drift")
+    cleaned = _narrowed(cleaned, _secrets, "secrets")
     return {**cleaned,
             "git": _git(project.get("git")),
             "services": [_service(service) for service in _list(project.get("services"), _is_service)]}

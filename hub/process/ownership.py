@@ -28,6 +28,7 @@ import itertools
 import os
 import re
 import time
+from collections.abc import Iterable
 
 from hub.process.sockets import SocketProbe
 
@@ -256,7 +257,8 @@ class OwnershipResolver:
         return re.search(rf"""(^|[\s"'/]){re.escape(stem)}([\s"'/.]|$)""", text) is not None
 
     @staticmethod
-    def matches_service(process: dict | None, service: dict | None) -> bool:
+    def matches_service(process: dict | None, service: dict | None,
+                        rivals: Iterable[dict] = ()) -> bool:
         """Every signal that identifies a process as this service without a
         record.
 
@@ -268,10 +270,36 @@ class OwnershipResolver:
         inconsistency that makes a control surface untrustworthy, and keeping
         them in step by hand is exactly what this hub exists to stop asking of
         people.
+
+        ``rivals`` are the other declared services. The project's path in the
+        process settles it. A file or program name alone does not: two
+        repositories that both declare ``python server.py`` each read the
+        other's server as their own, and Stop on the idle one ended the busy
+        one. So a name that another project's service matches too claims
+        nothing. Entries sharing one path are variants of one project, not rivals.
         """
-        return (OwnershipResolver.owns(process, (service or {}).get("path"))
-                or OwnershipResolver.matches_command(process, service)
-                or OwnershipResolver.matches_executable(process, service))
+        if OwnershipResolver.owns(process, (service or {}).get("path")):
+            return True
+        command = OwnershipResolver.matches_command(process, service)
+        if not command and not OwnershipResolver.matches_executable(process, service):
+            return False
+        return not any(OwnershipResolver._contests(process, service, rival, command) for rival in rivals)
+
+    @staticmethod
+    def _contests(process: dict, service: dict, rival: dict, command: bool) -> bool:
+        """Does another project's service match this process at least as well as `service` does?
+
+        A shared program name does not outweigh matching arguments (`command`).
+        """
+        if rival.get("id") == service.get("id"):
+            return False
+        mine, theirs = (os.path.normcase(os.path.normpath(str(item.get("path") or "")))
+                        for item in (service, rival))
+        if service.get("path") and mine == theirs:
+            return False
+        return (OwnershipResolver.owns(process, rival.get("path"))
+                or OwnershipResolver.matches_command(process, rival)
+                or (not command and OwnershipResolver.matches_executable(process, rival)))
 
     # ---- container operations ------------------------------------------
 

@@ -21,10 +21,14 @@ NETSTAT_TIMEOUT: int = 20
 # Two rows the pattern reads, as netstat prints them:
 #     TCP    127.0.0.1:8000     0.0.0.0:0    LISTENING    12345
 #     TCP    [::1]:8002         [::]:0       LISTENING    42472
+# A listener is told by its far end, which is nobody. The state is a word in the
+# language of Windows ("ABHÖREN" in German, two words in French), so it is not read.
 LISTENING = re.compile(
-    r"^\s*TCP\s+(\S+?):(\d{1,5})\s+\S+\s+LISTENING\s+(\d+)\s*$",
-    re.IGNORECASE | re.MULTILINE,
+    r"^[ \t]*TCP[ \t]+(\S+?):(\d{1,5})[ \t]+(?:0\.0\.0\.0|\[::\]):0[ \t]+(?:\S[^\n]*?[ \t]+)?(\d+)[ \t]*$",
+    re.MULTILINE,
 )
+#: Any TCP row at all: what tells a table this can read from output it cannot.
+TCP_ROW = re.compile(r"^[ \t]*TCP[ \t]+\S+:\d{1,5}[ \t]+\S+:\d{1,5}[ \t]+[^\n]*\d[ \t]*$", re.MULTILINE)
 
 # Bind addresses that accept connections from off this machine. Everything
 # else is loopback or a specific interface.
@@ -85,6 +89,9 @@ class SocketProbe:
         """Map of {port: {pid, address, pids}} for every listening TCP socket,
         or None.
 
+        None too for output with no TCP row in it: a table that cannot be read
+        is not a machine with nothing listening.
+
         None rather than an empty map when the sweep itself fails. Every caller
         treats an empty map as "nothing is running", which for a failed sweep
         would mean reporting every service as stopped -- and, worse,
@@ -94,10 +101,10 @@ class SocketProbe:
         # No "-p TCP": that filter lists IPv4 only, so anything bound to ::1 is
         # invisible -- and `localhost` resolves to ::1 first on modern Windows,
         # which is how PHP's built-in server binds. Plain netstat reports both
-        # families, labelling each "TCP"; UDP rows have no LISTENING state and
-        # so are excluded by the pattern rather than by the flag.
+        # families, labelling each "TCP"; UDP rows are excluded by the pattern
+        # rather than by the flag.
         output = SocketProbe._run(["netstat", "-ano"], NETSTAT_TIMEOUT)
-        if output is None:
+        if output is None or (output.strip() and not TCP_ROW.search(output)):
             return None
         found: dict[int, dict] = {}
         for address, port, pid in LISTENING.findall(output):

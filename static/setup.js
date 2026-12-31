@@ -3,6 +3,7 @@
 // (the repository being declared, the last GitHub answer) and the address (?setup=<step>).
 
 import { SectionPainter } from './painter.js';
+import { SentWords } from './sent-words.js';
 import { SetupModel, declarationProblem, launchFilePreview } from './setup-model.js';
 import { setupNodes } from './setup-view.js';
 
@@ -14,8 +15,8 @@ const REPLACED = ['answer', 'summary', 'tablist', 'main'];
 export class SetupFlow {
   // `notify(text, isError)` shows a notice; `run(call, done, key)` (a second press with the same key while one is out is ignored) is the page's way to run an action and show its outcome.
   // `clear()` puts away the notice on screen: a click in the walkthrough supersedes whatever the last one said.
-  constructor({ api, doc, location, history, storage, notify, run, clear = () => {} }) {
-    Object.assign(this, { api, doc, location, history, storage, notify, run, clear });
+  constructor({ api, doc, location, history, storage, notify, run, clear = () => {}, sent = new SentWords(doc) }) {
+    Object.assign(this, { api, doc, location, history, storage, notify, run, clear, sent });
     this.painter = new SectionPainter(doc);
     this.github = null;
     this.declaring = null;
@@ -65,7 +66,11 @@ export class SetupFlow {
     // While a form is open the page's data is left out of the key (the view is built from it): a refresh must not redraw the form and drop what is typed.
     const data = { view, state: this.shown(state) };
     const key = { github: this.github, declaring: this.declaring && this.declaring.id, ...(this.declaring ? { step: view.current } : data) };
-    this.painter.paint(PANEL, key, () => setupNodes(view, model, { declaring: this.declaring }));
+    // A second folder typed while the first is added is carried into the box the redraw makes.
+    const typed = this.doc.getElementById('setup-folder')?.value;
+    if (!this.painter.paint(PANEL, key, () => setupNodes(view, model, { declaring: this.declaring })) || !typed) return;
+    const box = this.doc.getElementById('setup-folder');
+    if (box) box.value = typed;
   }
 
   // The parts of the state the walkthrough draws, so a refresh that changed none of them redraws nothing and keeps what was typed.
@@ -108,12 +113,13 @@ export class SetupFlow {
     this.render(this.state);
   }
 
-  // Adds the folder and asks for the next step; the model keeps the person on this one when no folder was added.
+  // Adds the folder and asks for the next step. The person stays on this one while the box still holds
+  // words (another folder typed since, or one the app refused); the model keeps them here with no folder.
   async addFolder() {
     const input = this.doc.getElementById('setup-folder');
-    await this.run(() => this.api.addRoot(input.value).then((state) => { input.value = ''; return state; }),
-      'Folder added and scanned.', 'add-root');
-    this.go('found');
+    await this.sent.emptyOnSave([input], (empty) => this.run(() => this.api.addRoot(input.value)
+      .then((state) => { empty(); return state; }), 'Folder added and scanned.', 'add-root'));
+    if (!this.doc.getElementById('setup-folder')?.value) this.go('found');
   }
 
   async pick(projectId) {

@@ -1,7 +1,9 @@
 // Turns the state document into rows. Text goes in with textContent only, and a link is
 // made only for an http or https address, so nothing a repository says can run as script.
 
+import { todayIso } from './dates.js';
 import { button, element, empty, headRow, nameCell, openableRow, row, safeLink, tabLink, withCode } from './dom.js';
+import { repositoryTasks } from './work-render.js';
 
 // A repository on one of these says nothing about its branch: it is where one is expected to be.
 const MAIN_BRANCHES = new Set(['main', 'master', 'trunk', 'develop']);
@@ -83,20 +85,33 @@ function githubNote(projects, counts) {
   return null;
 }
 
+// A repository's facts, then its tasks: the cell that adds one, and under the row the unfinished ones.
+function repoRow(project, githubCells, tasks) {
+  const { cell, list } = repositoryTasks(project, tasks, todayIso());
+  const node = row(...repoCells(project, githubCells), cell);
+  if (list) {
+    list.className += ` span-${githubCells.length + 5}`;
+    node.append(list);
+  }
+  return node;
+}
+
 // A row shows only what is unusual: a cell is blank on the main branch, with nothing uncommitted and
 // in step with the remote.
-function repoRow(project, githubCells) {
-  if (project.scan_error) return row(nameCell(project.name), element('span', 'status status-failure wide', project.scan_error));
+function repoCells(project, githubCells) {
+  if (project.scan_error) {
+    return [nameCell(project.name), element('span', 'status status-failure wide', project.scan_error), ...githubCells.map(() => element('span'))];
+  }
   const git = project.git || {};
   // Git refused the repository: say why, across the columns, so no blank cell claims a tree or remote that was never read.
-  if (git.unreadable) return row(nameCell(project.name), element('span', 'status status-failure wide', `${git.branch}: ${git.unreadable}`), ...githubCells);
+  if (git.unreadable) return [nameCell(project.name), element('span', 'status status-failure wide', `${git.branch}: ${git.unreadable}`), ...githubCells];
   const branch = MAIN_BRANCHES.has(git.branch) ? '' : git.branch || 'no branch';
   const tree = git.dirty ? `${git.dirty} uncommitted` : '';
   // "In step" is a claim about a remote; a repository with none has nothing to be in step with.
   const drift = [git.ahead && `${git.ahead} ahead`, git.behind && `${git.behind} behind`].filter(Boolean).join(', ');
   const sync = drift || (git.remote ? '' : 'no remote');
-  return row(nameCell(project.name), element('span', 'branch', branch), element('span', null, tree),
-    element('span', null, sync), ...githubCells);
+  return [nameCell(project.name), element('span', 'branch', branch), element('span', null, tree),
+    element('span', null, sync), ...githubCells];
 }
 
 // Problems first: a repository that could not be read, then one with something unusual to say, then the rest.
@@ -107,13 +122,14 @@ function repoRank(project) {
   return unusual ? 1 : 2;
 }
 
-export function repoRows({ projects, issues, roots }) {
+export function repoRows({ projects, issues, roots, tasks = [] }) {
   if (!roots.length) return [nothingScanned()];
   if (!projects.length) return [empty('No repositories found in these folders. A repository is a folder with .git, at most two folders down.')];
   const counts = issues.projects || {};
   const note = githubNote(projects, counts);
-  const rows = [...projects].sort((one, other) => repoRank(one) - repoRank(other)).map((project) => repoRow(project, note ? [] : [issueCell(counts[project.id])]));
-  const head = headRow('Repository', 'Branch', 'Uncommitted', 'Remote', ...(note ? [] : ['GitHub issues']));
+  const rows = [...projects].sort((one, other) => repoRank(one) - repoRank(other))
+    .map((project) => repoRow(project, note ? [] : [issueCell(counts[project.id])], tasks));
+  const head = headRow('Repository', 'Branch', 'Uncommitted', 'Remote', ...(note ? [] : ['GitHub issues']), 'Tasks');
   return [...(note ? [element('p', 'hint', note)] : []), head, ...rows];
 }
 

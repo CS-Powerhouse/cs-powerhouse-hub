@@ -26,7 +26,9 @@
       <div class="tabs" id="tablist" role="tablist" aria-label="Sections">
         <button type="button" role="tab" id="tab-services" data-tab="services" aria-controls="panel-services" aria-selected="true"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect x="2" y="2.5" width="12" height="4.5" rx="1"/><rect x="2" y="9" width="12" height="4.5" rx="1"/><path d="M4.5 4.75h.5M4.5 11.25h.5"/></svg><span class="name">Services</span></button>
         <button type="button" role="tab" id="tab-repositories" data-tab="repositories" aria-controls="panel-repositories" aria-selected="false" tabindex="-1"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 3-7 1.5-7 4"/></svg><span class="name">Repositories</span></button>
-        <button type="button" role="tab" id="tab-checks" data-tab="checks" aria-controls="panel-checks" aria-selected="false" tabindex="-1"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M1.5 8h3l2-4.5 3 9 2-4.5h3"/></svg><span class="name">Checks</span> <span id="checks-count" class="tab-count" hidden></span></button>
+        <button type="button" role="tab" id="tab-tasks" data-tab="tasks" aria-controls="panel-tasks" aria-selected="false" tabindex="-1"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect x="2" y="2" width="12" height="12" rx="2"/><path d="m5 8 2 2 4-4"/></svg><span class="name">Tasks</span></button>
+        <button type="button" role="tab" id="tab-alerts" data-tab="alerts" aria-controls="panel-alerts" aria-selected="false" tabindex="-1"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.5 1.5h-11zM6.5 14.5h3"/></svg><span class="name">Alerts</span> <span id="alerts-count" class="tab-count" hidden></span></button>
+        <button type="button" role="tab" id="tab-checks" data-tab="checks" aria-controls="panel-checks" aria-selected="false" tabindex="-1"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M1.5 8h3l2-4.5 3 9 2-4.5h3"/></svg><span class="name">Checks</span></button>
         <button type="button" role="tab" id="tab-folders" data-tab="folders" aria-controls="panel-folders" aria-selected="false" tabindex="-1"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M1.5 4a1 1 0 0 1 1-1h3.5l1.5 2h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"/></svg><span class="name">Folders</span></button>
       </div>
     </div>
@@ -98,12 +100,63 @@
       </div>
     </div>
 
+    <div class="panel" role="tabpanel" id="panel-tasks" aria-labelledby="tab-tasks" hidden>
+      <div class="view-head">
+        <h2>Tasks</h2>
+        <div class="tabs" id="task-views" role="tablist" aria-label="Task views">
+          <button type="button" role="tab" id="tab-todo" data-view="todo" aria-controls="panel-todo" aria-selected="true">Tasks</button>
+          <button type="button" role="tab" id="tab-ideas" data-view="ideas" aria-controls="panel-ideas" aria-selected="false" tabindex="-1">Ideas</button>
+        </div>
+        <p class="purpose">Open work, by repository.</p>
+        <div class="view-actions">
+          <button type="button" data-action="export-work">Export tasks and ideas</button>
+          <label for="import-file">Import a file</label>
+          <input id="import-file" type="file" accept=".json,application/json">
+        </div>
+      </div>
+      <p id="work-error" class="status status-failure" hidden></p>
+
+      <div role="tabpanel" id="panel-todo" aria-labelledby="tab-todo">
+        <form id="add-task" class="toolbar">
+          <label for="task-title">New task</label>
+          <input id="task-title" name="title" type="text" maxlength="500" autocomplete="off" required>
+          <label for="task-repository">Repository</label>
+          <select id="task-repository" name="project"></select>
+          <label for="task-due">Due (optional)</label>
+          <input id="task-due" name="due" type="date">
+          <button type="submit" class="primary">Add task</button>
+        </form>
+        <div id="find-tasks" class="find" hidden></div>
+        <div id="tasks" class="rows rows-tasks"></div>
+      </div>
+
+      <div role="tabpanel" id="panel-ideas" aria-labelledby="tab-ideas" hidden>
+        <form id="add-idea" class="toolbar">
+          <label for="idea-text">A thought to keep</label>
+          <input id="idea-text" name="text" type="text" maxlength="500" autocomplete="off" required>
+          <button type="submit" class="primary">Save idea</button>
+        </form>
+        <div id="find-ideas" class="find" hidden></div>
+        <div id="ideas" class="rows rows-ideas"></div>
+      </div>
+    </div>
+
+    <div class="panel" role="tabpanel" id="panel-alerts" aria-labelledby="tab-alerts" hidden>
+      <div class="view-head">
+        <h2>Alerts</h2>
+        <p class="purpose">What needs a look, worst first. A line leaves when its cause does.</p>
+      </div>
+      <div id="find-alerts" class="find" hidden></div>
+      <div id="alerts" class="rows rows-alerts"></div>
+    </div>
+
     <div class="panel" role="tabpanel" id="panel-checks" aria-labelledby="tab-checks" hidden>
       <div class="view-head">
         <h2>Checks</h2>
-        <p class="purpose">What needs attention across your repositories.</p>
+        <p class="purpose">Each check in full, with why.</p>
       </div>
       <div id="find-checks" class="find" hidden></div>
+      <section id="secrets" class="check" aria-labelledby="secrets-title"></section>
       <section id="hygiene" class="check" aria-labelledby="hygiene-title"></section>
       <section id="drift" class="check" aria-labelledby="drift-title"></section>
       <section id="packages" class="check" aria-labelledby="packages-title"></section>

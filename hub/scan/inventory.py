@@ -20,6 +20,8 @@ from typing import Any
 from hub.checks.docs import DocumentFinder
 from hub.checks.leftovers import LeftoverWork
 from hub.checks.pins import PinReader
+from hub.exposed.finder import NO_GIT, SecretFinder
+from hub.exposed.redact import redact
 from hub.scan.drift import DriftDetector
 from hub.scan.folders import SKIPPED_NAMES
 from hub.scan.gitinfo import GitReader
@@ -60,10 +62,15 @@ class Project:
     pins: list[dict[str, str]] = field(default_factory=list)
     #: Why this repository could not be read, when it could not; its other fields are then empty.
     scan_error: str | None = None
+    #: Exposed secrets by name, never by value; None when this repository was not looked at.
+    secrets: dict[str, Any] | None = None
 
     def to_record(self) -> dict[str, Any]:
-        """The snapshot's shape, which the shared hygiene, issue and change readers take."""
-        return {
+        """The snapshot's shape, which the shared hygiene, issue and change readers take.
+
+        No secret value is in it: see `hub/exposed/redact.py`.
+        """
+        return redact({
             "id": self.id,
             "name": self.name,
             "path": self.path,
@@ -77,7 +84,8 @@ class Project:
             "drift": self.drift,
             "pins": self.pins,
             "scan_error": self.scan_error,
-        }
+            "secrets": self.secrets,
+        })
 
 
 class Inventory:
@@ -85,7 +93,8 @@ class Inventory:
 
     def __init__(self, git: GitReader, manifest: LaunchManifest, hygiene: HygieneDetector,
                  documents: DocumentFinder | None = None, drift: DriftDetector | None = None,
-                 pins: PinReader | None = None, leftovers: LeftoverWork | None = None) -> None:
+                 pins: PinReader | None = None, leftovers: LeftoverWork | None = None,
+                 secrets: SecretFinder | None = None) -> None:
         self._git = git
         self._manifest = manifest
         self._hygiene = hygiene
@@ -93,6 +102,7 @@ class Inventory:
         self._drift = drift or DriftDetector()
         self._pins = pins or PinReader()
         self._leftovers = leftovers or LeftoverWork()
+        self._secrets = secrets or SecretFinder()
 
     def scan(self, roots: list[Path], previous: dict[str, Any] | None = None) -> dict[str, Any]:
         """A snapshot document: every repository found, and when.
@@ -179,6 +189,9 @@ class Inventory:
             doc_paths=documents.paths,
             drift=drift or None,
             pins=self._pins.read(repository),
+            # A repository git cannot read is counted as unread, never as holding no secret.
+            secrets=self._secrets.read(repository) if git and not git.get("unreadable")
+            else {"findings": [], "more": 0, "missed": {NO_GIT: 1}, "files_read": 0},
         )
 
     @staticmethod

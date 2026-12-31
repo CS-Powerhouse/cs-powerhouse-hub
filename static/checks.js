@@ -10,7 +10,7 @@ const DRIFT_WORDS = {
   'broken-link': 'Links to a file that is not there',
   'aged-promise': 'Says "not built yet" for over thirty days',
   'moved-section': 'Points at a section the other doc no longer has',
-  'not-read': 'Not read: too many documents to check them all',
+  'not-read': 'Not checked in full: too many documents, or too slow to read',
 };
 const SEVERITY_WORDS = { failure: 'Fails: one interpreter, two versions', notice: 'Notice: npm keeps a copy each' };
 
@@ -27,6 +27,31 @@ export function packageRows({ drift, scanned }) {
     [nameCell(`${entry.name} (${entry.ecosystem})`),
       element('span', `status status-${entry.severity}`, SEVERITY_WORDS[entry.severity] || entry.severity)],
     element('span', 'muted', entry.pins.map((pin) => `${pin.project} ${pin.spec || '(any)'}`).join('; '))));
+}
+
+const WHERE_WORDS = {
+  tracked: ['failure', 'Tracked by git'],
+  staged: ['failure', 'Staged for the next commit'],
+  committed: ['failure', 'In the last commit, no longer in the file'],
+  untracked: ['notice', 'Untracked and not ignored'],
+};
+
+export function secretRows({ secrets, scanned }) {
+  if (!secrets.rows.length && !secrets.not_looked) return allClear(scanned, 'No exposed secret found in what git tracks or would add.');
+  const rows = secrets.rows.flatMap((entry) => {
+    const found = entry.findings.map((finding) => {
+      const [tone, words] = WHERE_WORDS[finding.where] || WHERE_WORDS.tracked;
+      const at = finding.line ? `${finding.path}:${finding.line}` : finding.path;
+      const what = element('span', null, finding.kind);
+      if (finding.variable) what.append(' ', element('code', null, finding.variable));
+      return row(nameCell(`${entry.name}: ${at}`), element('span', `status status-${tone}`, words), what);
+    });
+    if (entry.more) found.push(row(nameCell(entry.name), element('span', 'status status-failure', `${entry.more} more not listed`)));
+    if (entry.unread) found.push(row(nameCell(entry.name), element('span', 'status status-notice', `Not all read: ${entry.unread}`)));
+    return found;
+  });
+  if (secrets.not_looked) rows.push(empty(`Not looked at yet: ${secrets.not_looked}. Press Scan again.`));
+  return rows;
 }
 
 export function portRows({ ports, scanned }) {
@@ -62,9 +87,13 @@ function passingLine({ suites }) {
   return `${plural(suites.length, 'suite', 'suites')} passing${ran}`;
 }
 
-// The Checks tab, in order. `faults` is what the tab and the summary count, so the two cannot differ;
-// `clear` is the folded line of a check that has none.
+// The Checks tab, in order. `faults` says whether a check is drawn open; `clear` is the folded line of one that has none.
 export const CHECKS = [
+  { id: 'secrets', title: 'Exposed secrets', state: 'secrets', faults: (report) => report.rows.length + report.not_looked,
+    clear: (report) => `none found in ${plural(report.read_in_full, 'repository', 'repositories')}`,
+    rows: (report, scanned) => secretRows({ secrets: report, scanned }),
+    hint: 'By name only. Replace a key before removing it: the old one stays in history, which is not searched. '
+      + 'For a false alarm, write hub:not-a-secret on that line or the line above, then press Scan again.' },
   { id: 'hygiene', title: 'Repo hygiene', state: 'hygiene', faults: findings, clear: () => 'nothing to report',
     rows: (report, scanned) => hygieneRows({ hygiene: report, scanned }),
     hint: 'Work that exists on this machine only, or was left mid-way. A row leaves when the work is pushed or picked up.' },
@@ -81,10 +110,6 @@ export const CHECKS = [
     rows: (report) => testRows(report),
     hint: "Each repository's latest JUnit report. A repository with no report is absent, never counted as passing." },
 ];
-
-export function faultCount(state) {
-  return CHECKS.reduce((sum, check) => sum + check.faults(state[check.state]), 0);
-}
 
 // What goes inside one check's section.
 export function checkNodes(check, report, scanned) {

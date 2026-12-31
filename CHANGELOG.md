@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.4.0 (early preview)
+
+New
+
+- Tasks: keep your open work in one place, tied to a repository or to none, with four states, an optional due date and a checklist. A repository shows its tasks beside it.
+- Ideas: save a thought in one line and make a task of it later.
+- Alerts: one list of everything that needs a look, worst first, each line saying what to do. A line leaves by itself once its cause is gone. The "need attention" count now counts these lines, so it may be higher than before, and the Checks tab no longer carries its own number.
+- Exposed secrets: a scan names the repositories holding a key, private key or password that git tracks or would take on the next `git add .`, by file and line, never showing the value. The first scan after updating takes longer.
+- Export your tasks and ideas to a file and import them again, without duplicates or overwriting.
+
+Keys and passwords
+
+- A key or password in a repository's address, a launch command, a package line, a link or a commit message is hidden before the Hub shows or saves it. Starting a service still runs the command as written.
+
+Starting and stopping
+
+- `python`, `node` or `npm` in a launch file now means the one on your PATH, not the Hub's own, and npm starts.
+- A `.bat` or `.cmd` service gets its arguments exactly as written.
+- Stop no longer ends a program that another service started, even when two repositories declare the same command. A program started by hand that could be either one's now reads as another program's and is left alone.
+- Services are recognized on Windows in any language.
+- If the Hub cannot record a service it has just started, it stops it again instead of leaving it running unseen.
+- Two services whose names differ only by capitals are told apart.
+
+Scanning
+
+- Scanning a repository runs none of the programs its git settings name, and downloads nothing.
+- A document with very long lines no longer stalls a scan, and links that lead outside the repository are not followed.
+
+The page
+
+- When a list redraws, the keyboard stays where it was.
+- A second folder typed while the first is still being added is no longer wiped.
+
+Installing
+
+- A failed install no longer leaves a half-installed copy that blocks the next one.
+- The installer now sees a running Hub even after a second one on the same data folder has been closed.
+- The one library it installs is fixed to an exact version.
+
 ## 0.3.0 (early preview)
 
 New look
